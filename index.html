@@ -116,6 +116,8 @@
         .att-table th:nth-child(31), .att-table td:nth-child(31){width:50px;font-weight:bold;color:#a5b4fc}
         .att-table tr:hover{background:rgba(255,255,255,0.05)}
         .att-table td:nth-child(2):hover{background-color:rgba(255,255,255,0.05)!important}
+        .att-table td.att-mark-cell{cursor:pointer;min-width:42px}
+        .att-table td.att-mark-cell:active{background:rgba(99,102,241,.22)}
 
         .class-choice{min-height:38px;border:1px solid #4b5563;border-radius:9px;background:#1f2937;color:#f9fafb;font-size:13px;font-weight:700;cursor:pointer}
         .class-choice:active,.class-choice:focus{background:#4f46e5;border-color:#818cf8;outline:none}
@@ -161,6 +163,16 @@
         .idp-btn-next{background:linear-gradient(135deg,#d4a03c,#b8882e);border-color:#d4a03c;color:#fff}
         .idp-btn-next:hover{box-shadow:0 0 20px rgba(212,160,60,.35);transform:translateY(-2px)}
     
+        #updated-records-modal.fri-modal{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:#080d1b!important}
+        #updated-records-modal .fri-modal-content{width:100%!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;margin:0!important;padding:18px!important;overflow-y:auto!important;box-sizing:border-box}
+        .id-layout-settings{width:100%;margin-top:14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(15,23,42,.72);padding:12px}
+        .id-layout-settings summary{cursor:pointer;font-weight:700;color:#f8fafc;list-style:none;display:flex;align-items:center;justify-content:space-between}
+        .id-layout-settings summary::-webkit-details-marker{display:none}
+        .id-layout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+        .id-layout-field{min-width:0}
+        .id-layout-field label{display:block;font-size:11px;color:#cbd5e1;margin-bottom:4px;overflow-wrap:anywhere}
+        .id-layout-field input{width:100%;min-width:0;background:#0b1220;border:1px solid #475569;border-radius:7px;padding:8px;color:#fff;font-size:13px}
+        @media(max-width:420px){.id-layout-fields{grid-template-columns:1fr}}
         .validation-placeholder::placeholder { color: #ef4444 !important; opacity: 1; }
 </style>
 </head>
@@ -196,7 +208,21 @@
         <!-- TAB 2: ATTENDANCE VIEWS -->
         <div id="view-attendance-root" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
             <h2 class="text-lg font-bold mb-3 text-white tracking-tight">Attendance</h2>
-            <div class="cls-icon-grid" id="attendance-buttons-container"></div>
+            <div id="attendance-mode-actions" class="grid grid-cols-2 gap-3 mb-4">
+                <button type="button" onclick="selectAttendanceMode('mark')" class="rounded-2xl border border-indigo-400/40 bg-gradient-to-br from-indigo-600 to-purple-700 p-5 text-white shadow-lg active:scale-95 transition">
+                    <i class="fa-solid fa-pen-to-square text-2xl mb-2"></i><span class="block font-bold">Mark</span><span class="block text-xs text-indigo-100 mt-1">Enter student marks</span>
+                </button>
+                <button type="button" onclick="selectAttendanceMode('attendance')" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
+                    <i class="fa-solid fa-clipboard-check text-2xl mb-2"></i><span class="block font-bold">Attendance</span><span class="block text-xs text-emerald-100 mt-1">View attendance table</span>
+                </button>
+            </div>
+            <div id="attendance-class-picker" class="hidden">
+                <div class="flex items-center gap-2 mb-3">
+                    <button type="button" onclick="backToAttendanceModes()" class="p-2 -ml-2 text-gray-400"><i class="fa-solid fa-arrow-left"></i></button>
+                    <h3 id="attendance-class-picker-title" class="font-bold text-white">Select Class</h3>
+                </div>
+                <div class="cls-icon-grid" id="attendance-buttons-container"></div>
+            </div>
         </div>
 
         <div id="view-attendance-list" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
@@ -208,7 +234,7 @@
                 <div id="att-countdown" class="att-countdown"><span id="att-countdown-num">0:15</span><span class="att-countdown-min">min</span></div>
             </div>
             <div class="att-toolbar">
-                <div class="fri-btn-col">
+                <div class="fri-btn-col" id="att-scan-col">
                     <button class="fri-btn" id="att-scan-btn" onclick="onScanBtnClick()"><i class="fa-solid fa-qrcode"></i></button>
                     <span class="fri-btn-label" id="att-scan-label">Scan</span>
                 </div>
@@ -224,7 +250,16 @@
                     <button class="fri-btn" onclick="onArchiveClick()"><i class="fa-solid fa-box-archive"></i></button>
                     <span class="fri-btn-label">Archive</span>
                 </div>
+                <div class="fri-btn-col" id="updated-mark-col">
+                    <button class="fri-btn" onclick="openUpdatedRecords('mark')"><i class="fa-solid fa-pen-to-square"></i></button>
+                    <span class="fri-btn-label">Updated Mark</span>
+                </div>
+                <div class="fri-btn-col hidden" id="updated-attendance-col">
+                    <button class="fri-btn" onclick="openUpdatedRecords('attendance')"><i class="fa-solid fa-user-check"></i></button>
+                    <span class="fri-btn-label">Updated Attendance</span>
+                </div>
             </div>
+            <p id="attendance-mark-hint" class="hidden"></p>
             <div class="att-table-container">
                 <table class="att-table">
                     <thead>
@@ -487,7 +522,7 @@
             });
             return out;
         }
-        const ID_PAGE_LAYOUT = scaleIDLayout(ID_LAYOUT_preview, ID_PAGE_K);
+        let ID_PAGE_LAYOUT = scaleIDLayout(ID_LAYOUT_preview, ID_PAGE_K);
         const ID_PAGE_W = Math.round(368 * ID_PAGE_K);             // 368
         const ID_PAGE_H = Math.round(230 * ID_PAGE_K);             // 230
         const ID_PAGE_GAP = 0;
@@ -555,15 +590,16 @@
             const bw = Math.max(1.5, (parseFloat(P.border) || 3) * K);
             const ringGap = Math.max(2, (parseFloat(P.ringGap) || 4) * K);
             const D = Math.round((parseFloat(P.width) || 96) * K);
+            const DH = Math.round((parseFloat(P.height) || parseFloat(P.width) || 96) * K);
             const photoRadius = P.borderRadius || '50%';
-            const inner = `width:${D}px;height:${D}px;border-radius:${photoRadius};overflow:hidden;`;
+            const inner = `width:${D}px;height:${DH}px;border-radius:${photoRadius};overflow:hidden;`;
             let img = `<div style="${inner} background-color: #e5e7eb; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: ${Math.round(32 * K)}px; color: #6b7280;">${student.firstName.charAt(0)}</div>`;
             if (student.pic) img = `<img src="${student.pic}" crossorigin="anonymous" style="${inner} object-fit: cover;" onerror="this.src='https://placehold.co/150x150/e2e8f0/64748b?text=${student.firstName.charAt(0)}'">`;
-            return `<div style="width:${D + 2 * (ringGap + bw)}px;height:${D + 2 * (ringGap + bw)}px;flex-shrink:0;margin-top:${P.marginTop || '0px'};margin-bottom:${P.marginBottom || '0px'};margin-left:${P.marginLeft || '0px'};margin-right:${P.marginRight || '0px'};border-radius:${photoRadius};border:${bw}px ${bstyle} ${bcolor};padding:${ringGap}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;">${img}</div>`;
+            return `<div style="width:${D + 2 * (ringGap + bw)}px;height:${DH + 2 * (ringGap + bw)}px;flex-shrink:0;margin-top:${P.marginTop || '0px'};margin-bottom:${P.marginBottom || '0px'};margin-left:${P.marginLeft || '0px'};margin-right:${P.marginRight || '0px'};border-radius:${photoRadius};border:${bw}px ${bstyle} ${bcolor};padding:${ringGap}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;">${img}</div>`;
         }
         function idFrontHTML(student, L, K) {
             const C = L.churchName, D = L.detailsText;
-            const row = (lab, val) => `<div style="display: flex; margin-bottom: ${Math.round(4 * K)}px;"><span style="width: ${D.labelWidth}; color: ${D.labelColor};">${lab}</span> <span>${val}</span></div>`;
+            const row = (lab, val, style = D) => `<div style="display: flex; margin-bottom: ${Math.round(4 * K)}px;"><span style="width: ${style.labelWidth || D.labelWidth}; color: ${style.labelColor || D.labelColor};">${lab}</span> <span style="font-size:${style.fontSize || D.fontSize};font-weight:${style.fontWeight || D.fontWeight};color:${style.color || D.color};">${val}</span></div>`;
             // 3.png mini logo above Full Name (position via dx/dy, hidden if 3.png missing)
             const LP = getLogoPos('front', L);
             const logo = `<img src="3.png" alt="" style="display:block;flex-shrink:0;width:${Math.round(LP.size * K)}px;height:auto;max-width:none;margin-right:${Math.round(8 * K)}px;transform:translate(${(LP.dx * K).toFixed(1)}px,${(LP.dy * K).toFixed(1)}px);" onerror="this.remove()">`;
@@ -579,7 +615,7 @@
                             ${row('Age :', student.age || 'N/A')}
                             ${row('Phone :', student.phone || 'N/A')}
                             ${row('Sex :', student.sex || 'N/A')}
-                            ${row('Class :', student.className || 'N/A')}
+                            ${row('Class :', student.className || 'N/A', L.classNameText)}
                         </div>
                         <div style="flex-shrink:0;">${idPhotoHTML(student, L, K)}</div>
                     </div>
@@ -650,11 +686,50 @@
                 else btn.className = "w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform"; 
             }); 
             if (tabName === 'class') showView('class-root'); 
-            if (tabName === 'attendance') showView('attendance-root'); 
+            if (tabName === 'attendance') { backToAttendanceModes(); showView('attendance-root'); } 
             if (tabName === 'new') { showView('new-root'); goToStep(1); } 
         }
         function showView(viewId) { views.forEach(v => v.classList.add('hidden')); const target = document.getElementById('view-' + viewId); if(target) { target.classList.remove('hidden'); target.classList.add('fade-in'); document.getElementById('main-container').scrollTop = 0; } }
-        function generateClassButtons() { const classContainer = document.getElementById('class-buttons-container'); const attContainer = document.getElementById('attendance-buttons-container'); classContainer.innerHTML = ''; attContainer.innerHTML = ''; const arrow = `<svg class="cls-icon-arrow w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>`; for (let i = 1; i <= 8; i++) { const classBtn = document.createElement('button'); classBtn.className = 'cls-icon-btn'; classBtn.innerHTML = `<div class="cls-icon-circle"><i class="fa-solid fa-id-card"></i></div><span class="cls-icon-label">Class ${i}</span>${arrow}`; classBtn.onclick = () => openClassStudents(i); classContainer.appendChild(classBtn); const attBtn = document.createElement('button'); attBtn.className = 'cls-icon-btn'; attBtn.innerHTML = `<div class="cls-icon-circle"><i class="fa-solid fa-clipboard-check"></i></div><span class="cls-icon-label">Class ${i}</span>${arrow}`; attBtn.onclick = () => openAttendanceTable(i); attContainer.appendChild(attBtn); } }
+        function generateClassButtons() {
+            const classContainer = document.getElementById('class-buttons-container');
+            const attContainer = document.getElementById('attendance-buttons-container');
+            classContainer.innerHTML = ''; attContainer.innerHTML = '';
+            const arrow = `<svg class="cls-icon-arrow w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>`;
+            for (let i = 1; i <= 8; i++) {
+                const classBtn = document.createElement('button');
+                classBtn.className = 'cls-icon-btn';
+                classBtn.innerHTML = `<div class="cls-icon-circle"><i class="fa-solid fa-id-card"></i></div><span class="cls-icon-label">Class ${i}</span>${arrow}`;
+                classBtn.onclick = () => openClassStudents(i);
+                classContainer.appendChild(classBtn);
+
+                const attBtn = document.createElement('button');
+                attBtn.className = 'cls-icon-btn';
+                attBtn.innerHTML = `<div class="cls-icon-circle"><i class="fa-solid fa-users"></i></div><span class="cls-icon-label">Class ${i}</span>${arrow}`;
+                attBtn.onclick = () => openAttendanceTable(i, attendanceMode === 'mark');
+                attContainer.appendChild(attBtn);
+            }
+        }
+
+        let attendanceMode = 'attendance';
+        function selectAttendanceMode(mode) {
+            attendanceMode = mode === 'mark' ? 'mark' : 'attendance';
+            document.getElementById('attendance-mode-actions').classList.add('hidden');
+            document.getElementById('attendance-class-picker').classList.remove('hidden');
+            document.getElementById('attendance-class-picker-title').textContent =
+                attendanceMode === 'mark' ? 'Mark — Select Class' : 'Attendance — Select Class';
+            const buttons = document.querySelectorAll('#attendance-buttons-container .cls-icon-btn');
+            buttons.forEach((btn, index) => {
+                const icon = btn.querySelector('.cls-icon-circle i');
+                if (icon) icon.className = attendanceMode === 'mark' ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-clipboard-check';
+            });
+        }
+        function backToAttendanceModes() {
+            const actions = document.getElementById('attendance-mode-actions');
+            const picker = document.getElementById('attendance-class-picker');
+            if (actions) actions.classList.remove('hidden');
+            if (picker) picker.classList.add('hidden');
+            attendanceMode = 'attendance';
+        }
 
         function openClassStudents(classNum) { document.getElementById('class-list-title').innerText = `Class ${classNum}`; const container = document.getElementById('class-students-container'); container.innerHTML = ''; const classStudents = students.filter(s => getCleanClassNumber(s.className) == classNum); if (classStudents.length === 0) { container.innerHTML = `<p class="text-gray-400 text-center py-10 bg-gray-800/50 rounded-2xl border border-gray-700">No students found in this class.</p>`; } else { classStudents.forEach(student => { const btn = document.createElement('button'); btn.className = "w-full text-left px-4 py-4 rounded-2xl bg-gray-800/60 backdrop-blur-md border border-gray-700 shadow-sm active:bg-gray-700 font-medium text-gray-100 flex items-center gap-3 transition-all"; let avatar = `<div class="w-10 h-10 rounded-full bg-indigo-900/50 text-indigo-300 flex items-center justify-center font-bold text-sm shrink-0">${student.firstName.charAt(0)}</div>`; if (student.pic) avatar = `<img src="${student.pic}" class="w-10 h-10 rounded-full object-cover shrink-0" onerror="this.src='https://placehold.co/100x100/6366f1/ffffff?text=${student.firstName.charAt(0)}'">`; btn.innerHTML = `${avatar} <span class="font-semibold">${student.firstName} ${student.lastName}</span>`; btn.onclick = () => openStudentDetail(student.id); container.appendChild(btn); }); } showView('class-list'); }
 
@@ -691,6 +766,16 @@
                     <i class="fa-solid fa-ellipsis"></i><span>More</span>
                   </button>
                 </div>
+                <details class="id-layout-settings">
+                  <summary><span>Before Download / Preview Settings</span><span class="text-indigo-300">⌄</span></summary>
+                  <p class="text-xs text-gray-400 mt-2">እዚህ የሚቀየሩት Preview እና በገጹ ላይ ያለውን ID ብቻ ይቀይራሉ።</p>
+                  <div id="id-preview-layout-fields" class="id-layout-fields"></div>
+                </details>
+                <details class="id-layout-settings">
+                  <summary><span>Downloaded PNG Settings</span><span class="text-amber-300">⌄</span></summary>
+                  <p class="text-xs text-gray-400 mt-2">እዚህ የሚቀየሩት Download የሚደረገውን PNG ብቻ ይቀይራሉ።</p>
+                  <div id="id-download-layout-fields" class="id-layout-fields"></div>
+                </details>
                 <div id="student-more-actions" class="hidden w-full flex-col gap-2 mt-3">
                   <button onclick="editCurrentStudent()" class="w-full bg-indigo-700 hover:bg-indigo-600 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-pen-to-square"></i> Edit ID</button>
                   <button onclick="deleteCurrentStudent()" class="w-full bg-red-700 hover:bg-red-600 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-trash"></i> Delete</button>
@@ -698,9 +783,126 @@
             `;
 
             renderQrInto(document.getElementById('qr-code-container'), student, L.qrCode.width, L);
+            renderIDLayoutControls();
             showView('student-detail');
             requestAnimationFrame(fitPageIDStack);
             setTimeout(fitPageIDStack, 80);
+        }
+
+        function refreshIDLayoutImmediately(layout, kind) {
+            const student = students.find(s => String(s.id) === String(currentStudentId));
+            if (!student) return;
+
+            const K = ID_PAGE_K;
+            const scaled = scaleIDLayout(layout, K);
+            const stack = document.getElementById('id-display-stack');
+            if (stack) {
+                stack.innerHTML =
+                    idCardShell('front', idFrontHTML(student, scaled, K), ID_PAGE_W, ID_PAGE_H, K) +
+                    idCardShell('back', idBackHTML(student, scaled, K, 'qr-code-container'), ID_PAGE_W, ID_PAGE_H, K);
+                renderQrInto(document.getElementById('qr-code-container'), student, scaled.qrCode.width, scaled);
+                requestAnimationFrame(fitPageIDStack);
+            }
+
+            // If the before-download preview is already open, update it live too.
+            const overlay = document.getElementById('id-preview-overlay');
+            const stage = document.getElementById('id-preview-stage');
+            if (overlay && stage && overlay.classList.contains('active')) {
+                const PK = IDP_K;
+                const previewScaled = scaleIDLayout(layout, PK);
+                stage.innerHTML =
+                    idCardShell('front', idFrontHTML(student, previewScaled, PK), IDP_W, IDP_H, PK) +
+                    idCardShell('back', idBackHTML(student, previewScaled, PK, 'qr-code-container-preview'), IDP_W, IDP_H, PK);
+                renderQrInto(document.getElementById('qr-code-container-preview'), student, previewScaled.qrCode.width, previewScaled);
+                requestAnimationFrame(fitIDPreview);
+            }
+        }
+
+        function renderIDLayoutControls() {
+            const configs = [
+                { id: 'id-preview-layout-fields', layout: ID_LAYOUT_preview, kind: 'preview' },
+                { id: 'id-download-layout-fields', layout: ID_LAYOUT, kind: 'download' }
+            ];
+
+            configs.forEach(cfg => {
+                const host = document.getElementById(cfg.id);
+                if (!host) return;
+
+                const fields = [];
+                // Keep position controls only for every layout section.
+                // Left/Right map to marginLeft/marginRight; Up/Down map to
+                // marginTop/marginBottom. Text size, colors, fonts, dimensions,
+                // QR styling, and all other controls are hidden from both panels.
+                const positionProps = [
+                    ['left', 'Left'],
+                    ['right', 'Right'],
+                    ['up', 'Up'],
+                    ['down', 'Down'],
+                    ['marginLeft', 'Left'],
+                    ['marginRight', 'Right'],
+                    ['marginTop', 'Up'],
+                    ['marginBottom', 'Down']
+                ];
+
+                Object.keys(cfg.layout).forEach(section => {
+                    const values = cfg.layout[section];
+                    if (!values || typeof values !== 'object') return;
+                    positionProps.forEach(([prop, label]) => {
+                        const value = values[prop];
+                        if (value === undefined || value === null) return;
+                        fields.push({ section, prop, value, label });
+                    });
+                });
+
+                host.innerHTML = fields.map((f, index) => {
+                    const path = `${f.section}.${f.prop}`;
+                    const label = path.replace(/([A-Z])/g, ' $1');
+                    return `<div class="id-layout-field"><label for="${cfg.kind}-layout-${index}">${escapeHTML(label)}</label><input id="${cfg.kind}-layout-${index}" data-section="${escapeHTML(f.section)}" data-prop="${escapeHTML(f.prop)}" value="${escapeHTML(String(f.value))}" type="text" autocomplete="off" inputmode="decimal"></div>`;
+                }).join('');
+
+                host.querySelectorAll('input[data-section]').forEach(input => {
+                    const applyValue = (finalize = false) => {
+                        const section = input.dataset.section;
+                        const prop = input.dataset.prop;
+                        const oldValue = cfg.layout[section][prop];
+                        const raw = input.value.trim();
+
+                        // Keep the previous valid value while the user temporarily clears a field.
+                        if (raw === '') return;
+
+                        let value = raw;
+                        if (typeof oldValue === 'number') {
+                            const parsed = Number(raw);
+                            if (!Number.isFinite(parsed)) return;
+                            value = parsed;
+                        } else if (typeof oldValue === 'string') {
+                            const oldMatch = oldValue.match(/^\s*(-?\d+(?:\.\d+)?)(px|%|rem|pt|em|vh|vw)?\s*$/i);
+                            const newMatch = raw.match(/^\s*(-?\d+(?:\.\d+)?)(px|%|rem|pt|em|vh|vw)?\s*$/i);
+                            if (newMatch) {
+                                const unit = newMatch[2] || (oldMatch ? oldMatch[2] : '');
+                                value = newMatch[1] + unit;
+                            }
+                        }
+
+                        cfg.layout[section][prop] = value;
+
+                        if (cfg.kind === 'preview') {
+                            ID_PAGE_LAYOUT = scaleIDLayout(ID_LAYOUT_preview, ID_PAGE_K);
+                            refreshIDLayoutImmediately(ID_LAYOUT_preview, 'preview');
+                        } else {
+                            refreshIDLayoutImmediately(ID_LAYOUT, 'download');
+                        }
+
+                        // Normalize only when editing is committed; never rebuild the input
+                        // while typing, so focus and cursor position remain stable.
+                        if (finalize) input.value = String(value);
+                    };
+
+                    input.addEventListener('input', () => applyValue(false));
+                    input.addEventListener('change', () => applyValue(true));
+                    input.addEventListener('blur', () => applyValue(true));
+                });
+            });
         }
 
         function deleteCurrentStudent() {
@@ -723,9 +925,18 @@
         function getAttendanceData() { return JSON.parse(localStorage.getItem('churchAttendance')) || {}; }
         function saveAttendanceData(data) { localStorage.setItem('churchAttendance', JSON.stringify(data)); if (typeof idbSet === 'function') idbSet('churchAttendance', data); if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_attendance_sync'); if (typeof pushAttendanceToFirebase === 'function') pushAttendanceToFirebase(); }
 
-        function openAttendanceTable(classNum) {
+        function openAttendanceTable(classNum, editMode = attendanceMode === 'mark') {
             currentClass = classNum;
-            document.getElementById('attendance-list-title').innerText = `Class ${classNum} Attendance`;
+            attendanceMode = editMode ? 'mark' : 'attendance';
+            document.getElementById('attendance-list-title').innerText =
+                `Class ${classNum} ${editMode ? 'Mark' : 'Attendance'}`;
+            const markHint = document.getElementById('attendance-mark-hint');
+            if (markHint) markHint.classList.add('hidden');
+            const scanCol = document.getElementById('att-scan-col'); if (scanCol) scanCol.classList.toggle('hidden', editMode);
+            const markUpdates = document.getElementById('updated-mark-col');
+            const attendanceUpdates = document.getElementById('updated-attendance-col');
+            if (markUpdates) markUpdates.classList.toggle('hidden', !editMode);
+            if (attendanceUpdates) attendanceUpdates.classList.toggle('hidden', editMode);
             renderAttendanceTable(classNum);
             updateScanBtnUI();
             const sess = scanSessions[classNum];
@@ -760,13 +971,13 @@
                     const val = String(marks[i] ?? '');
                     if (val !== '') {
                         total += parseInt(val) || 0;
-                        html += `<td data-value="${val}" title="Mark ${i + 1}: Score ${val}"><span style="color:${MARK_COLORS[val] || '#f3f4f6'};font-size:1.1rem;font-weight:bold">${val}</span></td>`;
+                        html += `<td data-value="${val}" data-student-id="${student.id}" data-mark-index="${i}" class="att-mark-cell" title="Mark ${i + 1}: Score ${val}"><span style="color:${MARK_COLORS[val] || '#f3f4f6'};font-size:1.1rem;font-weight:bold">${val}</span>${hasCellUpdate(student.id, i, attendanceMode) ? `<i class="fa-solid ${attendanceMode === 'mark' ? 'fa-pen' : 'fa-user-check'} text-amber-400" title="Updated ${attendanceMode}" style="font-size:9px;margin-left:3px"></i>` : ''}</td>`;
                     } else if (beforeRegistrationIdx > 0 && i < beforeRegistrationIdx) {
                         // Marks before this student's registration/first attendance show zero
                         // show 0 — display only, not counted in total/percent, not clickable
                         html += `<td data-value="" title="Mark ${i + 1}: before registration"><span style="color:#6b7280;font-size:1.1rem;font-weight:bold">0</span></td>`;
                     } else {
-                        html += `<td data-value=""></td>`;
+                        html += `<td data-value="" data-student-id="${student.id}" data-mark-index="${i}" class="att-mark-cell"></td>`;
                     }
                 }
                 
@@ -775,6 +986,173 @@
                 
                 tr.innerHTML = html; tbody.appendChild(tr); c++;
             });
+            if (!tbody.dataset.markHandler) {
+                tbody.dataset.markHandler = '1';
+                tbody.addEventListener('click', event => {
+                    if (attendanceMode !== 'mark') return;
+                    const cell = event.target.closest('td.att-mark-cell');
+                    if (!cell || cell.querySelector('input') || cell.dataset.value !== '') return;
+                    beginManualMarkEntry(cell, false);
+                });
+                tbody.addEventListener('dblclick', event => {
+                    const cell = event.target.closest('td.att-mark-cell');
+                    if (!cell || cell.querySelector('input') || cell.dataset.value === '') return;
+                    requestCellUpdate(cell, attendanceMode === 'attendance' ? 'attendance' : 'mark');
+                });
+            }
+        }
+
+        function beginManualMarkEntry(cell, updating = false, reason = '') {
+            const studentId = cell.dataset.studentId, markIndex = Number(cell.dataset.markIndex);
+            if (!studentId || !Number.isInteger(markIndex) || markIndex < 0 || markIndex > 25) return;
+            const oldValue = cell.dataset.value || '';
+            const input = document.createElement('input');
+            input.type = 'number'; input.inputMode = 'numeric'; input.min = '0'; input.max = '5'; input.step = '1';
+            input.value = oldValue;
+            input.setAttribute('aria-label', `Mark ${markIndex + 1}`);
+            input.style.cssText = 'width:42px;min-width:38px;padding:5px 2px;text-align:center;background:#111827;color:#fff;border:1px solid #818cf8;border-radius:6px;font-size:16px;';
+            cell.innerHTML = ''; cell.appendChild(input);
+            let saved = false;
+            const save = () => {
+                if (saved) return; saved = true;
+                const raw = input.value.trim();
+                if (raw === '' || !/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 5) {
+                    showToastApp('Enter a number from 0 to 5'); renderAttendanceTable(currentClass); return;
+                }
+                const data = getAttendanceData();
+                const marks = Array.isArray(data[studentId]) ? data[studentId].slice() : Array(26).fill('');
+                marks[markIndex] = raw; data[studentId] = marks;
+                saveAttendanceData(data);
+                if (updating) saveCellChangeLog(studentId, markIndex, 'mark', oldValue, raw, reason);
+                renderAttendanceTable(currentClass);
+                showToastApp(updating ? 'Mark updated' : 'Mark saved');
+            };
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+                if (event.key === 'Escape') { saved = true; renderAttendanceTable(currentClass); }
+            });
+            input.addEventListener('blur', save); input.focus(); input.select();
+        }
+        function getCellChangeLog() {
+            try { return JSON.parse(localStorage.getItem('churchAttendanceChangeLog') || '{}'); } catch(e) { return {}; }
+        }
+        function saveCellChangeLog(studentId, markIndex, type, oldValue, newValue, reason) {
+            const log = getCellChangeLog();
+            const key = `${type}_${studentId}_${markIndex}`;
+            if (!Array.isArray(log[key])) log[key] = [];
+            const student = students.find(st => String(st.id) === String(studentId));
+            log[key].push({
+                type, studentId, studentName: student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : String(studentId),
+                markIndex, oldValue, newValue, reason, date: new Date().toISOString()
+            });
+            localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(log));
+        }
+        function hasCellUpdate(studentId, markIndex, type) {
+            const log = getCellChangeLog();
+            const rows = log[`${type}_${studentId}_${markIndex}`];
+            return Array.isArray(rows) && rows.length > 0;
+        }
+        function requestCellUpdate(cell, type) {
+            const modal = ensureUpdateReasonModal();
+            modal.dataset.sid = cell.dataset.studentId;
+            modal.dataset.mi = cell.dataset.markIndex;
+            modal.dataset.type = type;
+            modal.dataset.old = cell.dataset.value || '';
+            modal.querySelector('#update-reason-title').textContent = type === 'attendance' ? 'Update Attendance' : 'Update Mark';
+            modal.querySelector('#update-new-value').value = cell.dataset.value || '';
+            modal.querySelector('#update-reason-text').value = '';
+            modal.classList.add('active');
+            modal.querySelector('#update-new-value').focus();
+        }
+        function ensureUpdateReasonModal() {
+            let modal = document.getElementById('update-reason-modal');
+            if (modal) return modal;
+            modal = document.createElement('div'); modal.id = 'update-reason-modal'; modal.className = 'fri-modal'; modal.style.zIndex = '500';
+            modal.innerHTML = `<div class="fri-modal-content">
+                <h3 id="update-reason-title" class="text-lg font-bold mb-3 text-white">Update Mark</h3>
+                <label class="block text-sm text-gray-300 mb-1">New Mark Number (0–5)</label>
+                <input id="update-new-value" type="number" inputmode="numeric" min="0" max="5" step="1" placeholder="Enter new mark number" style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b;margin-bottom:12px">
+                <label class="block text-sm text-gray-300 mb-1">Reason for update</label>
+                <textarea id="update-reason-text" rows="3" placeholder="Write the reason..." style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b"></textarea>
+                <div class="flex gap-2 mt-4"><button id="update-reason-cancel" class="fri-modal-btn fri-btn-cancel">Cancel</button><button id="update-reason-save" class="fri-modal-btn fri-btn-primary">Save</button></div>
+            </div>`;
+            document.body.appendChild(modal);
+            modal.querySelector('#update-reason-cancel').onclick = () => modal.classList.remove('active');
+            modal.querySelector('#update-reason-save').onclick = () => {
+                const reason = modal.querySelector('#update-reason-text').value.trim();
+                const valueInput = modal.querySelector('#update-new-value').value.trim();
+                if (!/^\d+$/.test(valueInput) || Number(valueInput) < 0 || Number(valueInput) > 5) {
+                    showToastApp('Enter a mark number from 0 to 5'); return;
+                }
+                if (!reason) { showToastApp('Please enter a reason'); return; }
+                const sid = modal.dataset.sid, mi = Number(modal.dataset.mi), type = modal.dataset.type;
+                const oldValue = String(modal.dataset.old ?? '');
+                const newValue = String(Number(valueInput));
+                const data = getAttendanceData();
+                const marks = Array.isArray(data[sid]) ? data[sid].slice() : Array(26).fill('');
+                marks[mi] = newValue; data[sid] = marks; saveAttendanceData(data);
+                saveCellChangeLog(sid, mi, type, oldValue, newValue, reason);
+                modal.classList.remove('active');
+                renderAttendanceTable(currentClass);
+                showToastApp(type === 'mark' ? 'Mark updated' : 'Attendance updated');
+            };
+            return modal;
+        }
+        function openUpdatedRecords(type) {
+            const log = getCellChangeLog();
+            const grouped = new Map();
+            Object.values(log).forEach(value => {
+                if (!Array.isArray(value)) return;
+                value.filter(item => item && item.type === type).forEach(item => {
+                    const id = String(item.studentId);
+                    if (!grouped.has(id)) grouped.set(id, []);
+                    grouped.get(id).push(item);
+                });
+            });
+            const studentsList = [...grouped.entries()].map(([id, records]) => ({
+                id, name: records[0].studentName || id, records
+            })).sort((a,b) => a.name.localeCompare(b.name, undefined, {sensitivity:'base'}));
+            let modal = document.getElementById('updated-records-modal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'updated-records-modal';
+                modal.className = 'fri-modal';
+                modal.style.zIndex = '510';
+                modal.innerHTML = `<div class="fri-modal-content">
+                    <div class="flex items-center justify-between mb-5"><h3 id="updated-records-title" class="text-xl font-bold text-white">Updated Records</h3><button id="updated-records-close" class="text-gray-300 text-3xl px-2" aria-label="Close">×</button></div>
+                    <div id="updated-records-list"></div><div id="updated-records-detail" class="hidden"></div>
+                </div>`;
+                document.body.appendChild(modal);
+                modal.querySelector('#updated-records-close').onclick = () => modal.classList.remove('active');
+            }
+            modal.querySelector('#updated-records-title').textContent = type === 'mark' ? 'Updated Mark' : 'Updated Attendance';
+            const list = modal.querySelector('#updated-records-list');
+            const detail = modal.querySelector('#updated-records-detail');
+            detail.classList.add('hidden'); list.classList.remove('hidden');
+            if (!studentsList.length) {
+                list.innerHTML = `<p class="text-gray-300 text-center py-10">No updated students yet.</p>`;
+            } else {
+                list.innerHTML = studentsList.map(st => `<button type="button" data-student-id="${escapeHTML(st.id)}" class="w-full text-left px-4 py-4 mb-2 rounded-xl bg-gray-800 border border-gray-700 text-white font-semibold flex justify-between items-center"><span>${escapeHTML(st.name)}</span><span class="text-xs text-gray-400">›</span></button>`).join('');
+            }
+            list.querySelectorAll('button[data-student-id]').forEach(btn => {
+                btn.onclick = () => {
+                    const chosen = studentsList.find(st => st.id === btn.dataset.studentId);
+                    if (!chosen) return;
+                    const records = chosen.records.slice().sort((x,y) => new Date(x.date)-new Date(y.date));
+                    list.classList.add('hidden'); detail.classList.remove('hidden');
+                    detail.innerHTML = `<button id="updated-records-back" class="text-indigo-300 text-sm mb-4">← Back to students</button><h4 class="font-bold text-white text-lg mb-4">${escapeHTML(chosen.name)}</h4>` +
+                        records.map((r,i) => `<div class="rounded-xl bg-gray-800 border border-gray-700 p-4 mb-3">
+                            <div class="text-xs text-gray-400 mb-2">${new Date(r.date).toLocaleString()}</div>
+                            <div class="text-sm font-bold text-amber-300 mb-2">Update ${i+1}</div>
+                            <p class="text-gray-100 text-sm whitespace-pre-wrap">${escapeHTML(r.reason || '')}</p>
+                        </div>`).join('');
+                    detail.querySelector('#updated-records-back').onclick = () => { detail.classList.add('hidden'); list.classList.remove('hidden'); };
+                };
+            });
+            modal.classList.add('active');
+        }
+        function escapeHTML(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
         }
 
         function clearStudentNameErrors() {
@@ -1268,17 +1646,29 @@
             roundRectPath(ctx, 0, 0, W, H, 32); ctx.save(); ctx.clip();
             const tpl = await loadLocalImg(ID_TPL_FILES[side]);
             if (tpl) drawImageCover(ctx, tpl, 0, 0, W, H); else paintFallbackFace(ctx, side === 'back');
-            try { await Promise.all([document.fonts.load(`800 ${13 * S}px Inter`), document.fonts.load(`700 ${14 * S}px Inter`), document.fonts.load(`600 ${11 * S}px Inter`), document.fonts.load(`600 ${10 * S}px Inter`)]); } catch (e) {}
+            const churchFontSize = Math.max(1, parseFloat(L.churchName.fontSize) || 13);
+            const churchFontWeight = L.churchName.fontWeight || '800';
+            const detailsFontSize = Math.max(1, parseFloat(L.detailsText.fontSize) || 11);
+            const detailsFontWeight = L.detailsText.fontWeight || '600';
+            const emergencyFontSize = Math.max(1, parseFloat(L.emergencyText.fontSize) || 11);
+            const emergencyLabelFontSize = Math.max(1, parseFloat(L.emergencyText.labelFontSize) || 10);
+            const emergencyFontWeight = L.emergencyText.fontWeight || '600';
+            try { await Promise.all([
+                document.fonts.load(`${churchFontWeight} ${churchFontSize * S}px Inter`),
+                document.fonts.load(`${detailsFontWeight} ${detailsFontSize * S}px Inter`),
+                document.fonts.load(`${emergencyFontWeight} ${emergencyFontSize * S}px Inter`),
+                document.fonts.load(`${emergencyFontWeight} ${emergencyLabelFontSize * S}px Inter`)
+            ]); } catch (e) {}
             ctx.textBaseline = 'top';
 
             if (side === 'front') {
                 const PAD = 32;
                 ctx.textAlign = 'left';
-                ctx.font = `800 ${13 * S}px Inter, sans-serif`;
+                ctx.font = `${churchFontWeight} ${churchFontSize * S}px Inter, sans-serif`;
                 ctx.letterSpacing = '1.5px';
                 ctx.fillStyle = L.churchName.color;
                 let y = PAD + parseInt(L.churchName.marginTop) * S;
-                const lhC = 13 * S * 1.2;
+                const lhC = churchFontSize * S * 1.2;
                 const LPHeader = getLogoPos('front', L);
                 const logoHeaderS = LPHeader.size * S;
                 const headerLogoW = ID_LOGO_IMG ? logoHeaderS + 10 * S : 0;
@@ -1295,14 +1685,14 @@
                 // LEFT: all fields (Full Name, Age, Phone, Sex, Class) —
                 // RIGHT: circular photo with a dotted yellow ring (yellow line dot circle).
                 const rows = [
-                    ['Full Name :', `${student.firstName || ''} ${student.lastName || ''}`.trim()],
-                    ['Age :', student.age || 'N/A'],
-                    ['Phone :', student.phone || 'N/A'],
-                    ['Sex :', student.sex || 'N/A'],
-                    ['Class :', student.className || 'N/A']
+                    ['Full Name :', `${student.firstName || ''} ${student.lastName || ''}`.trim(), L.detailsText],
+                    ['Age :', student.age || 'N/A', L.detailsText],
+                    ['Phone :', student.phone || 'N/A', L.detailsText],
+                    ['Sex :', student.sex || 'N/A', L.detailsText],
+                    ['Class :', student.className || 'N/A', L.classNameText]
                 ];
-                ctx.font = `600 ${11 * S}px Inter, sans-serif`;
-                const rowLh = 11 * S * 1.5, rowGap = 4 * S;
+                ctx.font = `${detailsFontWeight} ${detailsFontSize * S}px Inter, sans-serif`;
+                const rowLh = detailsFontSize * S * 1.5, rowGap = 4 * S;
                 const detailsH = rows.length * rowLh + (rows.length - 1) * rowGap;
                 // 3.png mini logo above Full Name (top of the left details column)
                 const LPF = getLogoPos('front', L);
@@ -1342,38 +1732,43 @@
                 const colTop = blockY + (blockH - colH) / 2;
                 let ry = colTop + logoH;
                 rows.forEach(r => {
-                    ctx.textAlign = 'left'; ctx.font = `600 ${11 * S}px Inter, sans-serif`;
-                    ctx.fillStyle = L.detailsText.labelColor; ctx.fillText(r[0], detX, ry);
-                    ctx.fillStyle = L.detailsText.color; ctx.fillText(truncateToWidth(ctx, r[1], valMaxW), valX, ry);
-                    ry += rowLh + rowGap;
+                    const style = r[2] || L.detailsText;
+                    const fs = Math.max(1, parseFloat(style.fontSize) || detailsFontSize);
+                    const fw = style.fontWeight || detailsFontWeight;
+                    ctx.textAlign = 'left'; ctx.font = `${fw} ${fs * S}px Inter, sans-serif`;
+                    ctx.fillStyle = style.labelColor || L.detailsText.labelColor; ctx.fillText(r[0], detX, ry);
+                    ctx.fillStyle = style.color || L.detailsText.color; ctx.fillText(truncateToWidth(ctx, r[1], valMaxW), valX, ry);
+                    ry += fs * S * 1.5 + rowGap;
                 });
             } else {
                 const PADB = 24 * S;
-                const qrSize = parseInt(L.qrCode.width) * S;
-                const qrX = W - PADB - qrSize;
+                const qrW = Math.max(1, parseFloat(L.qrCode.width) || 180) * S;
+                const qrH = Math.max(1, parseFloat(L.qrCode.height) || 180) * S;
+                const qrX = W - PADB - qrW - (parseFloat(L.qrCode.marginRight) || 0) * S;
+                const qrSize = qrW;
                 const emX = PADB, emMaxW = qrX - emX - 32;
                 const groups = [
                     ['Emergency Name :', student.emerName || 'N/A'],
                     ['Phone :', student.emerPhone || 'N/A']
                 ];
-                const labH = 10 * S * 1.2, valH = 11 * S * 1.5, grpGap = 12 * S;
+                const labH = emergencyLabelFontSize * S * 1.2, valH = emergencyFontSize * S * 1.5, grpGap = 12 * S;
                 const blockH = groups.length * (labH + 4 + valH) + (groups.length - 1) * grpGap;
                 let gy = (H - blockH) / 2;
                 groups.forEach(g => {
-                    ctx.textAlign = 'left'; ctx.font = `600 ${10 * S}px Inter, sans-serif`;
+                    ctx.textAlign = 'left'; ctx.font = `${emergencyFontWeight} ${emergencyLabelFontSize * S}px Inter, sans-serif`;
                     ctx.letterSpacing = '1px';
                     ctx.fillStyle = L.emergencyText.labelColor;
                     ctx.fillText(g[0].toUpperCase(), emX, gy);
                     ctx.letterSpacing = '0px';
                     gy += labH + 4;
-                    ctx.font = `600 ${11 * S}px Inter, sans-serif`;
+                    ctx.font = `${emergencyFontWeight} ${emergencyFontSize * S}px Inter, sans-serif`;
                     ctx.fillStyle = L.emergencyText.color;
                     ctx.fillText(truncateToWidth(ctx, g[1], emMaxW), emX, gy);
                     gy += valH + grpGap;
                 });
                 const qrImg = await svgToImg(qrSvgEl);
-                const qy = (H - qrSize) / 2;
-                if (qrImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(qrImg, qrX, qy, qrSize, qrSize); }
+                const qy = (H - qrH) / 2 + (parseFloat(L.qrCode.marginTop) || 0) * S;
+                if (qrImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(qrImg, qrX, qy, qrW, qrH); }
                 // The QR SVG already contains 3.png with transparent background and a cleared center gap.
                 if (!ID_LOGO_IMG) {
                     // Keep the QR fallback label, but never draw a dotted/dashed frame around the QR.
