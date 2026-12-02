@@ -721,17 +721,26 @@
             const attContainer = document.getElementById('attendance-buttons-container');
             classContainer.innerHTML = ''; attContainer.innerHTML = '';
             const arrow = `<svg class="cls-icon-arrow w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>`;
+            // Main student-class list remains Class 1–8.
             for (let i = 1; i <= 8; i++) {
                 const classBtn = document.createElement('button');
                 classBtn.className = 'cls-icon-btn';
                 classBtn.innerHTML = `<div class="cls-icon-circle"><i class="fa-solid fa-id-card"></i></div><span class="cls-icon-label">Class ${i}</span>${arrow}`;
                 classBtn.onclick = () => openClassStudents(i);
                 classContainer.appendChild(classBtn);
+            }
 
+            // Attendance picker has Class 1–11. Classes 9–11 are hidden in Mark mode.
+            for (let i = 1; i <= 11; i++) {
                 const attBtn = document.createElement('button');
                 attBtn.className = 'cls-icon-btn';
+                attBtn.dataset.classNumber = String(i);
                 attBtn.innerHTML = `<div class="cls-icon-circle"><i class="fa-solid fa-users"></i></div><span class="cls-icon-label">Class ${i}</span>${arrow}`;
-                attBtn.onclick = () => openAttendanceTable(i, attendanceMode === 'mark');
+                attBtn.onclick = () => {
+                    // Use the current selected mode consistently for every class.
+                    const selectedMode = attContainer.dataset.mode || attendanceMode;
+                    openAttendanceTable(i, selectedMode === 'mark');
+                };
                 attContainer.appendChild(attBtn);
             }
         }
@@ -739,14 +748,19 @@
         let attendanceMode = 'attendance';
         function selectAttendanceMode(mode) {
             attendanceMode = mode === 'mark' ? 'mark' : 'attendance';
+            const attContainer = document.getElementById('attendance-buttons-container');
+            if (attContainer) attContainer.dataset.mode = attendanceMode;
             document.getElementById('attendance-mode-actions').classList.add('hidden');
             document.getElementById('attendance-class-picker').classList.remove('hidden');
             document.getElementById('attendance-class-picker-title').textContent =
                 attendanceMode === 'mark' ? 'Mark — Select Class' : 'Attendance — Select Class';
             const buttons = document.querySelectorAll('#attendance-buttons-container .cls-icon-btn');
             buttons.forEach((btn, index) => {
+                const classNumber = Number(btn.dataset.classNumber || (index + 1));
                 const icon = btn.querySelector('.cls-icon-circle i');
                 if (icon) icon.className = attendanceMode === 'mark' ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-clipboard-check';
+                // Class 9, 10 and 11 are available only in Attendance, not Mark.
+                btn.classList.toggle('hidden', attendanceMode === 'mark' && classNumber > 8);
             });
         }
         function backToAttendanceModes() {
@@ -755,6 +769,8 @@
             if (actions) actions.classList.remove('hidden');
             if (picker) picker.classList.add('hidden');
             attendanceMode = 'attendance';
+            const attContainer = document.getElementById('attendance-buttons-container');
+            if (attContainer) attContainer.dataset.mode = 'attendance';
         }
 
         function openClassStudents(classNum) { document.getElementById('class-list-title').innerText = `Class ${classNum}`; const container = document.getElementById('class-students-container'); container.innerHTML = ''; const classStudents = students.filter(s => getCleanClassNumber(s.className) == classNum); if (classStudents.length === 0) { container.innerHTML = `<p class="text-gray-400 text-center py-10 bg-gray-800/50 rounded-2xl border border-gray-700">No students found in this class.</p>`; } else { classStudents.forEach(student => { const btn = document.createElement('button'); btn.className = "w-full text-left px-4 py-4 rounded-2xl bg-gray-800/60 backdrop-blur-md border border-gray-700 shadow-sm active:bg-gray-700 font-medium text-gray-100 flex items-center gap-3 transition-all"; let avatar = `<div class="w-10 h-10 rounded-full bg-indigo-900/50 text-indigo-300 flex items-center justify-center font-bold text-sm shrink-0">${student.firstName.charAt(0)}</div>`; if (student.pic) avatar = `<img src="${student.pic}" class="w-10 h-10 rounded-full object-cover shrink-0" onerror="this.src='https://placehold.co/100x100/6366f1/ffffff?text=${student.firstName.charAt(0)}'">`; btn.innerHTML = `${avatar} <span class="font-semibold">${student.firstName} ${student.lastName}</span>`; btn.onclick = () => openStudentDetail(student.id); container.appendChild(btn); }); } showView('class-list'); }
@@ -946,20 +962,103 @@
                 const attendance = getAttendanceData();
                 delete attendance[deletedId];
                 saveAttendanceData(attendance);
+                const marks = getMarkData(); delete marks[markStorageKey(deletedId, classNum)]; delete marks[deletedId]; saveMarkData(marks);
                 currentStudentId = null;
                 openClassStudents(classNum);
                 showToastApp('Student deleted successfully');
             });
         }
 
-        function getAttendanceData() { return JSON.parse(localStorage.getItem('churchAttendance')) || {}; }
+        // Mark records use a class-scoped key so one class can never read or overwrite
+        // another class's marks, even if two student records happen to share an ID.
+        function markStorageKey(studentId, classNum) {
+            const student = students.find(st => String(st.id) === String(studentId) &&
+                (classNum == null || Number(getCleanClassNumber(st.className)) === Number(getCleanClassNumber(classNum))));
+            const cls = classNum != null ? getCleanClassNumber(classNum) : (student ? getCleanClassNumber(student.className) : '');
+            return `class_${cls || 'unknown'}_${String(studentId)}`;
+        }
+        function markArrayFor(data, studentId, classNum) {
+            const key = markStorageKey(studentId, classNum);
+            if (Array.isArray(data[key])) return data[key];
+            const sameId = students.filter(st => String(st.id) === String(studentId));
+            return sameId.length === 1 && Array.isArray(data[studentId]) ? data[studentId] : [];
+        }
+        function migrateMarkKeysToClasses(data) {
+            if (!data || typeof data !== 'object' || Array.isArray(data)) return data || {};
+            const out = { ...data };
+            students.forEach(st => {
+                const oldKey = String(st.id), newKey = markStorageKey(st.id, st.className);
+                const sameId = students.filter(x => String(x.id) === oldKey);
+                // A legacy unscoped record is safe to migrate only when that ID
+                // identifies exactly one student; never copy it into multiple classes.
+                if (sameId.length === 1 && Array.isArray(out[oldKey])) {
+                    if (!Array.isArray(out[newKey])) out[newKey] = out[oldKey].slice();
+                    delete out[oldKey];
+                }
+            });
+            return out;
+        }
+
+        // Mark and Attendance are stored independently. Older versions used
+        // churchAttendance for BOTH. Merge old scores into Mark without replacing
+        // any newer Mark values (important when only Class 1 was already migrated).
+        function mergeLegacyMarksIntoCurrent(legacyData) {
+            if (!legacyData || typeof legacyData !== 'object' || Array.isArray(legacyData)) return false;
+            let current = getMarkData();
+            if (!current || typeof current !== 'object' || Array.isArray(current)) current = {};
+            let changed = false;
+            Object.keys(legacyData).forEach(studentId => {
+                const matches = students.filter(st => String(st.id) === String(studentId));
+                if (matches.length !== 1) return; // ambiguous legacy IDs cannot safely be assigned across classes
+                const targetKey = markStorageKey(studentId, matches[0].className);
+                const legacy = Array.isArray(legacyData[studentId]) ? legacyData[studentId] : [];
+                const hadCurrentArray = Array.isArray(current[targetKey]);
+                const existing = hadCurrentArray ? current[targetKey].slice() : Array(26).fill('');
+                let studentChanged = false;
+                for (let i = 0; i < 26; i++) {
+                    const oldValue = legacy[i];
+                    if (String(existing[i] ?? '') === '' && String(oldValue ?? '') !== '') {
+                        existing[i] = String(oldValue);
+                        studentChanged = true;
+                        changed = true;
+                    }
+                }
+                if (studentChanged || !hadCurrentArray) current[targetKey] = existing;
+            });
+            if (changed) saveMarkData(current);
+            return changed;
+        }
+        (function splitMarkAndAttendanceStorage() {
+            try {
+                const alreadySplit = localStorage.getItem('fh_mark_attendance_split_v1') === '1';
+                const oldData = JSON.parse(localStorage.getItem('churchAttendance') || '{}');
+                if (!alreadySplit) {
+                    // Merge rather than copy wholesale: preserve any newer marks already saved.
+                    mergeLegacyMarksIntoCurrent(oldData);
+                    // Attendance starts separately; the old shared values remain safely in Mark.
+                    localStorage.setItem('churchAttendance', '{}');
+                    // Leave the IndexedDB legacy copy untouched until restoreLocalBackup
+                    // has merged it into Mark; clearing it here can race that restore.
+                    localStorage.setItem('pending_attendance_sync', '1');
+                    localStorage.setItem('fh_mark_attendance_split_v1', '1');
+                }
+            } catch (e) { console.warn('Mark/Attendance separation:', e); }
+        })();
+        function getAttendanceData() { try { return JSON.parse(localStorage.getItem('churchAttendance')) || {}; } catch(e) { return {}; } }
         function saveAttendanceData(data) { localStorage.setItem('churchAttendance', JSON.stringify(data)); if (typeof idbSet === 'function') idbSet('churchAttendance', data); if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_attendance_sync'); if (typeof pushAttendanceToFirebase === 'function') pushAttendanceToFirebase(); }
+        function getMarkData() { try { const raw = JSON.parse(localStorage.getItem('churchMarks')) || {}; const scoped = migrateMarkKeysToClasses(raw); if (JSON.stringify(scoped) !== JSON.stringify(raw)) localStorage.setItem('churchMarks', JSON.stringify(scoped)); return scoped; } catch(e) { return {}; } }
+        function saveMarkData(data) { localStorage.setItem('churchMarks', JSON.stringify(data)); if (typeof idbSet === 'function') idbSet('churchMarks', data); }
 
         function openAttendanceTable(classNum, editMode = attendanceMode === 'mark') {
             currentClass = classNum;
             attendanceMode = editMode ? 'mark' : 'attendance';
             document.getElementById('attendance-list-title').innerText =
                 `Class ${classNum} ${editMode ? 'Mark' : 'Attendance'}`;
+            const tableBody = document.getElementById('attendance-table-body');
+            if (tableBody) {
+                tableBody.dataset.activeClass = String(classNum);
+                tableBody.dataset.mode = attendanceMode;
+            }
             const markHint = document.getElementById('attendance-mark-hint');
             if (markHint) markHint.classList.add('hidden');
             const scanCol = document.getElementById('att-scan-col'); if (scanCol) scanCol.classList.toggle('hidden', editMode);
@@ -968,6 +1067,10 @@
             if (markUpdates) markUpdates.classList.toggle('hidden', !editMode);
             if (attendanceUpdates) attendanceUpdates.classList.toggle('hidden', editMode);
             renderAttendanceTable(classNum);
+            if (attendanceMode === 'mark' && Number(classNum) >= 1 && Number(classNum) <= 8) {
+                const markBody = document.getElementById('attendance-table-body');
+                if (markBody) markBody.dataset.activeMarkClass = String(classNum);
+            }
             updateScanBtnUI();
             const sess = scanSessions[classNum];
             if (sess) tickCountdown(sess);
@@ -977,9 +1080,26 @@
         function renderAttendanceTable(classNum) {
             const tbody = document.getElementById('attendance-table-body');
             tbody.innerHTML = '';
+            const tableMode = tbody.dataset.mode || attendanceMode;
+            // Delegated handlers work consistently for every class and after each redraw.
+            if (!tbody.dataset.markHandler) {
+                tbody.dataset.markHandler = '1';
+                tbody.addEventListener('click', event => {
+                    if (tbody.dataset.mode !== 'mark') return;
+                    const cell = event.target.closest('td.att-mark-cell');
+                    if (!cell || cell.querySelector('input') || cell.dataset.value !== '') return;
+                    if (!cell.dataset.studentId || cell.dataset.markIndex === undefined) return;
+                    beginManualMarkEntry(cell, false);
+                });
+                tbody.addEventListener('dblclick', event => {
+                    const cell = event.target.closest('td.att-mark-cell');
+                    if (!cell || cell.querySelector('input') || cell.dataset.value === '') return;
+                    requestCellUpdate(cell, tbody.dataset.mode === 'attendance' ? 'attendance' : 'mark');
+                });
+            }
             const classStudents = classStudentsOf(classNum).sort((a, b) => a.firstName.localeCompare(b.firstName));
-            const attData = getAttendanceData();
-            const mxRaw = maxMarkOfClass(classNum); // highest mark actually registered in this class
+            const attData = tableMode === 'mark' ? getMarkData() : getAttendanceData();
+            const mxRaw = maxMarkOfClass(classNum, attData); // highest mark actually registered in this class
             const mx = Math.max(mxRaw, 1);
 
             if (classStudents.length === 0) { tbody.innerHTML = `<tr><td colspan="31" style="text-align:center; padding:40px; color:#9ca3af;">No students registered in this class.</td></tr>`; return; }
@@ -991,53 +1111,50 @@
 
                 let html = `<td style="color:#9ca3af">${c}</td><td><span style="font-weight:500;color:#f3f4f6;">${student.firstName} ${student.lastName}</span></td><td>${genderChar}</td>`;
                 
-                const marks = attData[student.id] || [];
+                const marks = tableMode === 'mark' ? markArrayFor(attData, student.id, classNum) : (attData[student.id] || []);
                 // Index of this student's first registered mark (they may have joined mid-month)
                 let firstIdx = -1;
                 for (let fi = 0; fi < 26; fi++) { if (String(marks[fi] ?? '') !== '') { firstIdx = fi; break; } }
-                const beforeRegistrationIdx = Math.max(firstIdx, Math.max(0, (parseInt(student.startMark, 10) || 1) - 1));
+                // In Mark mode every student in Classes 1–8 must be able to
+                // enter any mark column, just like Class 1. Keep the historical
+                // pre-registration display rule for Attendance only.
+                const beforeRegistrationIdx = tableMode === 'mark'
+                    ? -1
+                    : Math.max(firstIdx, Math.max(0, (parseInt(student.startMark, 10) || 1) - 1));
                 let total = 0;
                 for (let i = 0; i < 26; i++) {
                     const val = String(marks[i] ?? '');
                     if (val !== '') {
-                        total += parseInt(val) || 0;
-                        html += `<td data-value="${val}" data-student-id="${student.id}" data-mark-index="${i}" class="att-mark-cell" title="Mark ${i + 1}: Score ${val}"><span style="color:${MARK_COLORS[val] || '#f3f4f6'};font-size:1.1rem;font-weight:bold">${val}</span>${hasCellUpdate(student.id, i, attendanceMode) ? `<i class="fa-solid ${attendanceMode === 'mark' ? 'fa-pen' : 'fa-user-check'} text-amber-400" title="Updated ${attendanceMode}" style="font-size:9px;margin-left:3px"></i>` : ''}</td>`;
+                        total += parseFloat(val) || 0;
+                        html += `<td data-value="${val}" data-student-id="${student.id}" data-mark-index="${i}" class="att-mark-cell" title="Mark ${i + 1}: Score ${val}"><span style="color:${MARK_COLORS[val] || '#f3f4f6'};font-size:1.1rem;font-weight:bold">${val}</span>${hasCellUpdate(student.id, i, tableMode, classNum) ? `<i class="fa-solid ${tableMode === 'mark' ? 'fa-pen' : 'fa-user-check'} text-amber-400" title="Updated ${tableMode}" style="font-size:9px;margin-left:3px"></i>` : ''}</td>`;
                     } else if (beforeRegistrationIdx > 0 && i < beforeRegistrationIdx) {
                         // Marks before this student's registration/first attendance show zero
                         // show 0 — display only, not counted in total/percent, not clickable
-                        html += `<td data-value="" title="Mark ${i + 1}: before registration"><span style="color:#6b7280;font-size:1.1rem;font-weight:bold">0</span></td>`;
+                        html += `<td data-value="" title="Mark ${i + 1}: before registration"><span style="color:#6b7280;font-size:1.1rem;font-weight:bold">-</span></td>`;
                     } else {
-                        html += `<td data-value="" data-student-id="${student.id}" data-mark-index="${i}" class="att-mark-cell"></td>`;
+                        // Make each empty mark cell directly editable for every class in Mark mode.
+                        html += `<td data-value="" data-student-id="${student.id}" data-mark-index="${i}" class="att-mark-cell" onclick="if(document.getElementById('attendance-table-body').dataset.mode==='mark') beginManualMarkEntry(this, false)"></td>`;
                     }
                 }
                 
-                const percent = ((total / (mx * 5)) * 100).toFixed(1);
+                const scorePerMark = 50;
+                const percent = ((total / (mx * scorePerMark)) * 100).toFixed(1);
                 html += `<td style="color:#a5b4fc;font-weight:bold;">${total}</td><td style="color:#a5b4fc;font-weight:bold;">${percent}</td>`;
                 
-                tr.innerHTML = html; tbody.appendChild(tr); c++;
+                tr.innerHTML = html;
+                tbody.appendChild(tr); c++;
             });
-            if (!tbody.dataset.markHandler) {
-                tbody.dataset.markHandler = '1';
-                tbody.addEventListener('click', event => {
-                    if (attendanceMode !== 'mark') return;
-                    const cell = event.target.closest('td.att-mark-cell');
-                    if (!cell || cell.querySelector('input') || cell.dataset.value !== '') return;
-                    beginManualMarkEntry(cell, false);
-                });
-                tbody.addEventListener('dblclick', event => {
-                    const cell = event.target.closest('td.att-mark-cell');
-                    if (!cell || cell.querySelector('input') || cell.dataset.value === '') return;
-                    requestCellUpdate(cell, attendanceMode === 'attendance' ? 'attendance' : 'mark');
-                });
-            }
         }
 
         function beginManualMarkEntry(cell, updating = false, reason = '') {
             const studentId = cell.dataset.studentId, markIndex = Number(cell.dataset.markIndex);
             if (!studentId || !Number.isInteger(markIndex) || markIndex < 0 || markIndex > 25) return;
             const oldValue = cell.dataset.value || '';
+            const student = students.find(st => String(st.id) === String(studentId));
+            // Do not block manual mark entry based on startMark or earlier empty columns.
+            // Every student in Classes 1–8 can enter marks in any available column.
             const input = document.createElement('input');
-            input.type = 'number'; input.inputMode = 'numeric'; input.min = '0'; input.max = '5'; input.step = '1';
+            input.type = 'number'; input.inputMode = 'numeric'; input.min = '0'; input.max = '50'; input.step = '1';
             input.value = oldValue;
             input.setAttribute('aria-label', `Mark ${markIndex + 1}`);
             input.style.cssText = 'width:42px;min-width:38px;padding:5px 2px;text-align:center;background:#111827;color:#fff;border:1px solid #818cf8;border-radius:6px;font-size:16px;';
@@ -1046,15 +1163,22 @@
             const save = () => {
                 if (saved) return; saved = true;
                 const raw = input.value.trim();
-                if (raw === '' || !/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 5) {
-                    showToastApp('Enter a number from 0 to 5'); renderAttendanceTable(currentClass); return;
+                if (raw === '' || !/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 50) {
+                    showToastApp('Enter a mark number from 0 to 50'); renderAttendanceTable(Number(document.getElementById('attendance-table-body').dataset.activeClass)); return;
                 }
-                const data = getAttendanceData();
-                const marks = Array.isArray(data[studentId]) ? data[studentId].slice() : Array(26).fill('');
-                marks[markIndex] = raw; data[studentId] = marks;
-                saveAttendanceData(data);
-                if (updating) saveCellChangeLog(studentId, markIndex, 'mark', oldValue, raw, reason);
-                renderAttendanceTable(currentClass);
+                const data = getMarkData();
+                const classNum = student ? getCleanClassNumber(student.className) : '';
+                if (!classNum || Number(classNum) < 1 || Number(classNum) > 8) {
+                    showToastApp('Mark entry is available only for Classes 1–8');
+                    renderAttendanceTable(Number(document.getElementById('attendance-table-body').dataset.activeClass));
+                    return;
+                }
+                const key = markStorageKey(studentId, classNum);
+                const marks = Array.isArray(data[key]) ? data[key].slice() : Array(26).fill('');
+                marks[markIndex] = String(Number(raw)); data[key] = marks;
+                saveMarkData(data);
+                if (updating) saveCellChangeLog(studentId, markIndex, 'mark', oldValue, raw, reason, classNum);
+                renderAttendanceTable(Number(classNum));
                 showToastApp(updating ? 'Mark updated' : 'Mark saved');
             };
             input.addEventListener('keydown', event => {
@@ -1066,30 +1190,48 @@
         function getCellChangeLog() {
             try { return JSON.parse(localStorage.getItem('churchAttendanceChangeLog') || '{}'); } catch(e) { return {}; }
         }
-        function saveCellChangeLog(studentId, markIndex, type, oldValue, newValue, reason) {
+        function cellChangeKey(studentId, markIndex, type, classNum) {
+            const student = students.find(st => String(st.id) === String(studentId));
+            const cls = type === 'mark'
+                ? getCleanClassNumber(classNum != null ? classNum : (student ? student.className : ''))
+                : '';
+            return type === 'mark'
+                ? `mark_class_${cls || 'unknown'}_${studentId}_${markIndex}`
+                : `attendance_${studentId}_${markIndex}`;
+        }
+        function saveCellChangeLog(studentId, markIndex, type, oldValue, newValue, reason, classNum) {
             const log = getCellChangeLog();
-            const key = `${type}_${studentId}_${markIndex}`;
+            const key = cellChangeKey(studentId, markIndex, type, classNum);
             if (!Array.isArray(log[key])) log[key] = [];
             const student = students.find(st => String(st.id) === String(studentId));
             log[key].push({
-                type, studentId, studentName: student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : String(studentId),
+                type, studentId, classNum: type === 'mark' ? Number(getCleanClassNumber(classNum != null ? classNum : (student ? student.className : ''))) : null,
+                studentName: student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : String(studentId),
                 markIndex, oldValue, newValue, reason, date: new Date().toISOString()
             });
             localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(log));
         }
-        function hasCellUpdate(studentId, markIndex, type) {
+        function hasCellUpdate(studentId, markIndex, type, classNum) {
             const log = getCellChangeLog();
-            const rows = log[`${type}_${studentId}_${markIndex}`];
+            const rows = log[cellChangeKey(studentId, markIndex, type, classNum)];
             return Array.isArray(rows) && rows.length > 0;
         }
         function requestCellUpdate(cell, type) {
             const modal = ensureUpdateReasonModal();
             modal.dataset.sid = cell.dataset.studentId;
             modal.dataset.mi = cell.dataset.markIndex;
+            modal.dataset.classNum = document.getElementById('attendance-table-body')?.dataset.activeClass || '';
             modal.dataset.type = type;
             modal.dataset.old = cell.dataset.value || '';
             modal.querySelector('#update-reason-title').textContent = type === 'attendance' ? 'Update Attendance' : 'Update Mark';
-            modal.querySelector('#update-new-value').value = cell.dataset.value || '';
+            const valueInput = modal.querySelector('#update-new-value');
+            const valueLabel = valueInput.previousElementSibling;
+            const isMark = type === 'mark';
+            valueInput.value = cell.dataset.value || '';
+            valueInput.max = '50';
+            valueInput.step = '1';
+            valueInput.inputMode = 'numeric';
+            if (valueLabel) valueLabel.textContent = isMark ? 'New Mark Number (0–50)' : 'New Attendance Value (0–50)';
             modal.querySelector('#update-reason-text').value = '';
             modal.classList.add('active');
             modal.querySelector('#update-new-value').focus();
@@ -1100,8 +1242,8 @@
             modal = document.createElement('div'); modal.id = 'update-reason-modal'; modal.className = 'fri-modal'; modal.style.zIndex = '500';
             modal.innerHTML = `<div class="fri-modal-content">
                 <h3 id="update-reason-title" class="text-lg font-bold mb-3 text-white">Update Mark</h3>
-                <label class="block text-sm text-gray-300 mb-1">New Mark Number (0–5)</label>
-                <input id="update-new-value" type="number" inputmode="numeric" min="0" max="5" step="1" placeholder="Enter new mark number" style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b;margin-bottom:12px">
+                <label class="block text-sm text-gray-300 mb-1">New Mark Number (0–50)</label>
+                <input id="update-new-value" type="number" inputmode="numeric" min="0" max="50" step="1" placeholder="Enter new mark number (0–50)" style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b;margin-bottom:12px">
                 <label class="block text-sm text-gray-300 mb-1">Reason for update</label>
                 <textarea id="update-reason-text" rows="3" placeholder="Write the reason..." style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b"></textarea>
                 <div class="flex gap-2 mt-4"><button id="update-reason-cancel" class="fri-modal-btn fri-btn-cancel">Cancel</button><button id="update-reason-save" class="fri-modal-btn fri-btn-primary">Save</button></div>
@@ -1111,19 +1253,28 @@
             modal.querySelector('#update-reason-save').onclick = () => {
                 const reason = modal.querySelector('#update-reason-text').value.trim();
                 const valueInput = modal.querySelector('#update-new-value').value.trim();
-                if (!/^\d+$/.test(valueInput) || Number(valueInput) < 0 || Number(valueInput) > 5) {
-                    showToastApp('Enter a mark number from 0 to 5'); return;
+                const type = modal.dataset.type;
+                const validValue = /^\d+$/.test(valueInput) && Number(valueInput) >= 0 && Number(valueInput) <= 50;
+                if (!validValue) {
+                    showToastApp(type === 'mark' ? 'Enter a mark number from 0 to 50' : 'Enter a value from 0 to 50'); return;
                 }
                 if (!reason) { showToastApp('Please enter a reason'); return; }
-                const sid = modal.dataset.sid, mi = Number(modal.dataset.mi), type = modal.dataset.type;
+                const sid = modal.dataset.sid, mi = Number(modal.dataset.mi);
                 const oldValue = String(modal.dataset.old ?? '');
                 const newValue = String(Number(valueInput));
-                const data = getAttendanceData();
-                const marks = Array.isArray(data[sid]) ? data[sid].slice() : Array(26).fill('');
-                marks[mi] = newValue; data[sid] = marks; saveAttendanceData(data);
-                saveCellChangeLog(sid, mi, type, oldValue, newValue, reason);
+                const data = type === 'mark' ? getMarkData() : getAttendanceData();
+                const markStudent = students.find(st => String(st.id) === String(sid));
+                const classNum = markStudent ? getCleanClassNumber(markStudent.className) : '';
+                if (type === 'mark' && (!classNum || Number(classNum) < 1 || Number(classNum) > 8)) {
+                    showToastApp('Mark update is available only for Classes 1–8'); return;
+                }
+                const dataKey = type === 'mark' ? markStorageKey(sid, classNum) : sid;
+                const marks = Array.isArray(data[dataKey]) ? data[dataKey].slice() : Array(26).fill('');
+                marks[mi] = newValue; data[dataKey] = marks;
+                if (type === 'mark') saveMarkData(data); else saveAttendanceData(data);
+                saveCellChangeLog(sid, mi, type, oldValue, newValue, reason, classNum);
                 modal.classList.remove('active');
-                renderAttendanceTable(currentClass);
+                renderAttendanceTable(type === 'mark' ? Number(classNum) : currentClass);
                 showToastApp(type === 'mark' ? 'Mark updated' : 'Attendance updated');
             };
             return modal;
@@ -1458,7 +1609,9 @@
                 try { showView('home-root'); } catch (_) {}
             }
         }
-        function getCleanClassNumber(str) { if(!str) return ""; return str.toLowerCase().replace(/[^0-9]/g, ''); }
+        function getCleanClassNumber(str) { if (str === null || str === undefined) return ''; const match = String(str).match(/\d+/); return match ? match[0] : ''; }
+        function getActiveAttendanceMode() { const body = document.getElementById('attendance-table-body'); return body && body.dataset.mode ? body.dataset.mode : attendanceMode; }
+        function getActiveAttendanceClass() { const body = document.getElementById('attendance-table-body'); return body && body.dataset.activeClass ? Number(body.dataset.activeClass) : Number(currentClass); }
 
         let videoStream = null, camInterval = null;
         const cameraModal = document.getElementById('camera-modal');
@@ -1566,18 +1719,19 @@
                 notify(`${st.firstName} is in Class ${sCls}, not Class ${sess.classNum}`);
                 return 1200;
             }
-            const d = getAttendanceData();
-            if (!d[st.id]) d[st.id] = Array(26).fill('');
+            const d = getMarkData();
+            const markKey = markStorageKey(st.id, st.className);
+            if (!d[markKey]) d[markKey] = Array(26).fill('');
             const idx = sess.mark - 1;
-            if (sess.scanned[st.id] || (d[st.id][idx] || '') !== '') {
+            if (sess.scanned[st.id] || (d[markKey][idx] || '') !== '') {
                 notify(`Duplicate! ${st.firstName} already marked M${sess.mark}`);
                 return 1000;
             }
             const firstScan = !sess.end;
             const rem = firstScan ? SCAN_WINDOW_SEC : (sess.end - Date.now()) / 1000;
             const score = rem >= 10 ? 5 : 3;
-            d[st.id][idx] = String(score);
-            saveAttendanceData(d);
+            d[markKey][idx] = String(score);
+            saveMarkData(d);
             sess.scanned[st.id] = 1;
             if (firstScan) { sess.end = Date.now() + SCAN_WINDOW_SEC * 1000; startCountdownUI(sess); } // countdown starts on first success
             persistSession();
@@ -1992,10 +2146,18 @@
         function notify(msg) {
             if (cameraModal.classList.contains('active')) showCamToast(msg); else showToastApp(msg);
         }
-        function classStudentsOf(n) { return students.filter(s => getCleanClassNumber(s.className) == n); }
-        function maxMarkOfClass(n) {
-            const d = getAttendanceData(); let mx = 0;
-            classStudentsOf(n).forEach(s => { const m = d[s.id] || []; for (let i = 0; i < 26; i++) if (String(m[i] ?? '') !== '') mx = Math.max(mx, i + 1); });
+        function classStudentsOf(n) {
+            const wantedText = getCleanClassNumber(n);
+            const wanted = Number(wantedText);
+            if (!wantedText || !Number.isInteger(wanted) || wanted < 1) return [];
+            return students.filter(s => {
+                const classText = getCleanClassNumber(s.className);
+                return classText !== '' && Number(classText) === wanted;
+            });
+        }
+        function maxMarkOfClass(n, sourceData) {
+            const d = sourceData || getMarkData(); let mx = 0;
+            classStudentsOf(n).forEach(s => { const m = markArrayFor(d, s.id, n); for (let i = 0; i < 26; i++) if (String(m[i] ?? '') !== '') mx = Math.max(mx, i + 1); });
             return mx;
         }
         // Resume the first mark that is still incomplete for students who
@@ -2004,12 +2166,12 @@
         function nextIncompleteMarkOfClass(n) {
             const list = classStudentsOf(n);
             if (!list.length) return 1;
-            const d = getAttendanceData();
+            const d = getMarkData();
             for (let i = 0; i < 26; i++) {
                 const incomplete = list.some(st => {
                     const firstMark = Math.max(1, Math.min(26, parseInt(st.startMark, 10) || 1));
                     if (i + 1 < firstMark) return false;
-                    return String(((d[st.id] || [])[i]) ?? '') === '';
+                    return String((markArrayFor(d, st.id, n)[i]) ?? '') === '';
                 });
                 if (incomplete) return i + 1;
             }
@@ -2083,14 +2245,15 @@
             return true;
         }
         function markAbsentForClass(classNum, mark) {
-            const d = getAttendanceData(); const touched = [];
+            const d = getMarkData(); const touched = [];
             classStudentsOf(classNum).forEach(s => {
                 const firstMark = Math.max(1, Math.min(26, parseInt(s.startMark, 10) || 1));
                 if (mark < firstMark) return; // before this student's registration
-                if (!d[s.id]) d[s.id] = Array(26).fill('');
-                if ((d[s.id][mark - 1] || '') === '') { d[s.id][mark - 1] = '0'; touched.push(s.id); }
+                const key = markStorageKey(s.id, classNum);
+                if (!d[key]) d[key] = Array(26).fill('');
+                if ((d[key][mark - 1] || '') === '') { d[key][mark - 1] = '0'; touched.push(s.id); }
             });
-            saveAttendanceData(d);
+            saveMarkData(d);
             touched.forEach(id => updateMarkCellUI(id, mark, '0', `Absent on Mark ${mark}`));
             refreshVisibleTotals();
             return touched.length > 0;
@@ -2158,7 +2321,8 @@
             cell.innerHTML = `<span style="color:${MARK_COLORS[val] || '#f3f4f6'};font-size:1.1rem;font-weight:bold">${val}</span>`;
             cell.dataset.value = val; cell.title = title || `Mark ${mark}: Score ${val}`;
             // When this is the student's FIRST registered mark, the days before it display 0
-            const mArr = (getAttendanceData()[studentId]) || [];
+            const stForMarks = students.find(x => String(x.id) === String(studentId));
+            const mArr = stForMarks ? markArrayFor(getMarkData(), studentId, stForMarks.className) : [];
             let firstIdx = -1;
             for (let fi = 0; fi < 26; fi++) { if (String(mArr[fi] ?? '') !== '') { firstIdx = fi; break; } }
             const stForStart = students.find(x => x.id === studentId);
@@ -2175,12 +2339,14 @@
             updateRowTotalsUI(row);
         }
         function updateRowTotalsUI(row) {
-            let t = 0; for (let i = 3; i <= 28; i++) t += parseInt(row.cells[i].dataset.value || '0') || 0;
+            let t = 0; for (let i = 3; i <= 28; i++) t += parseFloat(row.cells[i].dataset.value || '0') || 0;
             const st = students.find(x => x.id === row.dataset.sid);
             const cls = st ? getCleanClassNumber(st.className) : currentClass;
             const mx = Math.max(maxMarkOfClass(cls), 1);
+            const tableMode = document.getElementById('attendance-table-body')?.dataset.mode || 'attendance';
+            const scorePerMark = 50;
             row.cells[29].textContent = t; row.cells[29].style.color = '#a5b4fc';
-            row.cells[30].textContent = ((t / (mx * 5)) * 100).toFixed(1); row.cells[30].style.color = '#a5b4fc';
+            row.cells[30].textContent = ((t / (mx * scorePerMark)) * 100).toFixed(1); row.cells[30].style.color = '#a5b4fc';
         }
         function refreshVisibleTotals() { document.querySelectorAll('#attendance-table-body tr[data-sid]').forEach(r => updateRowTotalsUI(r)); }
 
@@ -2188,13 +2354,16 @@
         function bindGlobalHandlers() {
             const tbody = document.getElementById('attendance-table-body');
             if (tbody) tbody.addEventListener('dblclick', e => {
+                if (tbody.dataset.mode !== 'mark') return;
                 const td = e.target.closest('td'); if (!td) return;
                 const ci = td.cellIndex;
                 if (ci >= 3 && ci <= 28 && (td.dataset.value === '0' || (td.dataset.value === '2' && (td.title || '').startsWith('Permission')))) {
                     const row = td.closest('tr'); const sid = row.dataset.sid; const mark = ci - 2;
-                    const d = getAttendanceData(); if (!d[sid]) return;
-                    if (td.dataset.value === '0') { d[sid][mark - 1] = '2'; saveAttendanceData(d); updateMarkCellUI(sid, mark, '2', `Permission Mark ${mark}`); }
-                    else { d[sid][mark - 1] = '0'; saveAttendanceData(d); updateMarkCellUI(sid, mark, '0', `Absent on Mark ${mark}`); }
+                    const st = students.find(x => String(x.id) === String(sid));
+                    const key = st ? markStorageKey(sid, st.className) : '';
+                    const d = getMarkData(); if (!key || !d[key]) return;
+                    if (td.dataset.value === '0') { d[key][mark - 1] = '2'; saveMarkData(d); updateMarkCellUI(sid, mark, '2', `Permission Mark ${mark}`); }
+                    else { d[key][mark - 1] = '0'; saveMarkData(d); updateMarkCellUI(sid, mark, '0', `Absent on Mark ${mark}`); }
                     if ('vibrate' in navigator) navigator.vibrate(60);
                 }
             });
@@ -2237,8 +2406,8 @@
         function getHistory() { try { return JSON.parse(localStorage.getItem('churchAttHistory') || '[]'); } catch (e) { return []; } }
         function saveHistory(h) { localStorage.setItem('churchAttHistory', JSON.stringify(h)); if (typeof idbSet === 'function') idbSet('churchAttHistory', h); }
         function classHasMarks(classNum) {
-            const d = getAttendanceData(); let any = false;
-            classStudentsOf(classNum).forEach(s => { const m = d[s.id] || []; for (let i = 0; i < 26; i++) if (m[i] && m[i] !== '') any = true; });
+            const d = getActiveAttendanceMode() === 'mark' ? getMarkData() : getAttendanceData(); let any = false;
+            classStudentsOf(classNum).forEach(s => { const m = getActiveAttendanceMode() === 'mark' ? markArrayFor(d, s.id, classNum) : (d[s.id] || []); for (let i = 0; i < 26; i++) if (m[i] && m[i] !== '') any = true; });
             return any;
         }
 
@@ -2392,7 +2561,20 @@
                 }
                 const a = await idbGet('churchAttendance');
                 if (a && typeof a === 'object' && Object.keys(a).length && Object.keys(getAttendanceData()).length === 0) {
-                    localStorage.setItem('churchAttendance', JSON.stringify(a));
+                    if (localStorage.getItem('fh_mark_attendance_split_v1') === '1') {
+                        // Older backups used one shared key. Merge every missing student/mark,
+                        // not just when churchMarks is completely empty (Class 1 may exist already).
+                        mergeLegacyMarksIntoCurrent(a);
+                        localStorage.setItem('churchAttendance', '{}');
+                        if (typeof idbSet === 'function') idbSet('churchAttendance', {});
+                    } else {
+                        localStorage.setItem('churchAttendance', JSON.stringify(a));
+                    }
+                    restored = true;
+                }
+                const m = await idbGet('churchMarks');
+                if (m && typeof m === 'object' && Object.keys(m).length && Object.keys(getMarkData()).length === 0) {
+                    localStorage.setItem('churchMarks', JSON.stringify(m));
                     restored = true;
                 }
                 const h = await idbGet('churchAttHistory');
@@ -2604,29 +2786,30 @@
             const t = archiveTitleInput.value.trim();
             if (!t) { showToastApp('Enter a title'); return; }
             archiveModal.classList.remove('active');
-            doMoveToHistory(currentClass, t);
+            doMoveToHistory(getActiveAttendanceClass(), t, getActiveAttendanceMode());
         };
         document.getElementById('archive-cancel-btn').onclick = () => archiveModal.classList.remove('active');
 
-        function doMoveToHistory(classNum, title) {
-            const d = getAttendanceData();
+        function doMoveToHistory(classNum, title, archiveMode = attendanceMode) {
+            const d = archiveMode === 'mark' ? getMarkData() : getAttendanceData();
             const mx = Math.max(maxMarkOfClass(classNum), 1);
+            const scorePerMark = 50;
             const rows = classStudentsOf(classNum).slice().sort((a, b) => a.firstName.localeCompare(b.firstName)).map(s => {
-                const marks = d[s.id] || Array(26).fill('');
-                let total = 0; for (let i = 0; i < 26; i++) total += parseInt(marks[i] || '0') || 0;
+                const marks = archiveMode === 'mark' ? markArrayFor(d, s.id, classNum) : (d[s.id] || Array(26).fill(''));
+                let total = 0; for (let i = 0; i < 26; i++) total += parseFloat(marks[i] || '0') || 0;
                 return {
                     name: `${s.firstName} ${s.lastName}`,
                     gender: s.sex ? s.sex.charAt(0) : '-',
                     marks: Array.from({ length: 26 }, (_, i) => String(marks[i] ?? '')),
                     total: String(total),
-                    percent: ((total / (mx * 5)) * 100).toFixed(1)
+                    percent: ((total / (mx * scorePerMark)) * 100).toFixed(1)
                 };
             });
-            const entry = { id: Date.now().toString(), title, date: new Date().toISOString(), count: rows.length, classNum, maxMark: mx, data: rows };
+            const entry = { id: Date.now().toString(), title, date: new Date().toISOString(), count: rows.length, classNum: Number(classNum), archiveMode: archiveMode === 'mark' ? 'mark' : 'attendance', maxMark: mx, data: rows };
             const hist = getHistory(); hist.push(entry); saveHistory(hist);
             queueHistoryForSync(entry);
-            classStudentsOf(classNum).forEach(s => { d[s.id] = Array(26).fill(''); });
-            saveAttendanceData(d);
+            classStudentsOf(classNum).forEach(s => { const key = archiveMode === 'mark' ? markStorageKey(s.id, classNum) : s.id; d[key] = Array(26).fill(''); });
+            if (archiveMode === 'mark') saveMarkData(d); else saveAttendanceData(d);
             const ms = scanSessions[classNum];
             if (ms) {
                 if (ms.timer) clearInterval(ms.timer);
@@ -2644,7 +2827,12 @@
         function renderHistoryList() {
             const container = document.getElementById('history-list-container');
             const clearAllBtn = document.getElementById('clear-all-history-btn');
-            const hist = getHistory().sort((a, b) => new Date(b.date) - new Date(a.date));
+            const allHistory = getHistory();
+            const activeArchiveMode = getActiveAttendanceMode() === 'mark' ? 'mark' : 'attendance';
+            const hist = allHistory.filter(item =>
+                Number(item.classNum) === Number(currentClass) &&
+                (item.archiveMode || 'attendance') === activeArchiveMode
+            ).sort((a, b) => new Date(b.date) - new Date(a.date));
             container.innerHTML = '';
             if (clearAllBtn) clearAllBtn.classList.toggle('hidden', hist.length === 0);
             if (!hist.length) { container.innerHTML = '<div style="text-align:center;color:#9ca3af;margin-top:50px;grid-column:1/-1">No history found.</div>'; return; }
@@ -2659,13 +2847,31 @@
         }
         document.getElementById('history-close-btn').onclick = () => historyModalEl.classList.remove('active');
         document.getElementById('history-view-close-btn').onclick = () => historyViewModalEl.classList.remove('active');
-        document.getElementById('clear-all-history-btn').onclick = () => showConfirm('Clear All', 'Delete ALL archived history? This cannot be undone.', async () => {
-            saveHistory([]);
-            localStorage.setItem('att_pending_history', '[]');
-            if (fbReady && navigator.onLine) { setSyncBadge('syncing'); try { await fb.remove(fb.historyRef); setSyncBadge('on'); } catch (e) { setSyncBadge('off'); } }
-            else localStorage.setItem('att_pending_hist_clear', '1');
-            renderHistoryList(); showToastApp('All history cleared');
-        });
+        document.getElementById('clear-all-history-btn').onclick = () => showConfirm(
+            'Clear Class ' + currentClass + ' ' + (getActiveAttendanceMode() === 'mark' ? 'Mark' : 'Attendance') + ' History',
+            'Delete only this Class ' + currentClass + ' ' + (getActiveAttendanceMode() === 'mark' ? 'Mark' : 'Attendance') + ' archive? Other classes and the other view will not be affected.',
+            async () => {
+                const activeArchiveMode = getActiveAttendanceMode() === 'mark' ? 'mark' : 'attendance';
+                const belongsToThisView = item =>
+                    Number(item.classNum) === Number(currentClass) &&
+                    (item.archiveMode || 'attendance') === activeArchiveMode;
+                const removed = getHistory().filter(belongsToThisView);
+                saveHistory(getHistory().filter(item => !belongsToThisView(item)));
+                let pending = JSON.parse(localStorage.getItem('att_pending_history') || '[]');
+                pending = pending.filter(item => !belongsToThisView(item));
+                localStorage.setItem('att_pending_history', JSON.stringify(pending));
+                for (const item of removed) {
+                    if (item.firebaseKey) {
+                        if (fbReady && navigator.onLine) {
+                            try { await fb.remove(fbRef(`history/${item.firebaseKey}`)); }
+                            catch (e) { queueHistoryDeletion(item.firebaseKey); }
+                        } else queueHistoryDeletion(item.firebaseKey);
+                    }
+                }
+                renderHistoryList();
+                showToastApp('Class ' + currentClass + ' ' + (activeArchiveMode === 'mark' ? 'Mark' : 'Attendance') + ' history cleared');
+            }
+        );
 
         function viewHistoryItem(item) {
             document.getElementById('h-view-title').textContent = `${item.title} (Class ${item.classNum})`;
@@ -2734,16 +2940,18 @@
         };
 
         function getTableData(classNum, filterPct) {
-            const d = getAttendanceData();
+            const d = getActiveAttendanceMode() === 'mark' ? getMarkData() : getAttendanceData();
             const sts = classStudentsOf(classNum).slice().sort((a, b) => a.firstName.localeCompare(b.firstName));
             if (!sts.length) return null;
             const mx = Math.max(maxMarkOfClass(classNum), 1);
+            const activeMode = getActiveAttendanceMode();
+            const scorePerMark = 50;
             const headers = ['#', 'Full Name', 'G']; for (let i = 1; i <= mx; i++) headers.push('M' + i); headers.push('TM'); headers.push('%');
             const data = []; let c = 1;
             sts.forEach(s => {
-                const marks = d[s.id] || [];
-                let total = 0; for (let i = 0; i < 26; i++) total += parseInt(marks[i] || '0') || 0;
-                const pct = parseFloat(((total / (mx * 5)) * 100).toFixed(1));
+                const marks = getActiveAttendanceMode() === 'mark' ? markArrayFor(d, s.id, classNum) : (d[s.id] || []);
+                let total = 0; for (let i = 0; i < 26; i++) total += parseFloat(marks[i] || '0') || 0;
+                const pct = parseFloat(((total / (mx * scorePerMark)) * 100).toFixed(1));
                 if (pct >= filterPct) {
                     const r = [String(c), `${s.firstName} ${s.lastName}`, s.sex ? s.sex.charAt(0) : '-'];
                     for (let m = 0; m < mx; m++) r.push(String(marks[m] ?? ''));
