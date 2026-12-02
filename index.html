@@ -181,7 +181,7 @@
 
     <script>
     // One-time cleanup: remove stale app/service-worker caches so the latest HTML and
-    // fro.png, bg.png, logo.png are fetched. Service-worker registration is disabled
+    // 1.png, 2.png, 3.png are fetched. Service-worker registration is disabled
     // here until its sw.js cache list is updated to the same asset names.
     (async () => {
       try {
@@ -465,8 +465,8 @@
 
     <script>
         // ============================================================
-        //   logo.png LOGO POSITION CONTROL — THE CONTROL IS HERE (code ውስጥ, ከላይ ፊትለፊት)
-        //   logo.png is placed in TWO spots: above Full Name (front card, mini size)
+        //   3.png LOGO POSITION CONTROL — THE CONTROL IS HERE (code ውስጥ, ከላይ ፊትለፊት)
+        //   3.png is placed in TWO spots: above Full Name (front card, mini size)
         //   and in the CENTER of the QR code (with a transparent quiet gap around it).
         //     dx : RIGHT = + number   |   LEFT = − number
         //     dy : DOWN  = + number   |   UP   = − number
@@ -492,8 +492,8 @@
         }
         try { localStorage.removeItem('idLogoPos'); } catch (e) {} // clear any old saved arrow-nudges
         let ID_LOGO_IMG = null;
-        // Preload logo.png once (shared by page display, preview and download canvas)
-        loadLocalImg('logo.png?v=14').then(im => {
+        // Preload 3.png once (shared by page display, preview and download canvas)
+        loadLocalImg('3.png').then(im => {
             ID_LOGO_IMG = im;
             if (typeof currentStudentId !== 'undefined' && currentStudentId) {
                 const v = document.getElementById('view-student-detail');
@@ -562,7 +562,7 @@
             const q = layout.qrCode;
             const LP = getLogoPos('qr', layout);
             const qr = new QRCodeStyling({
-                width: size, height: size, type: "svg", data: idQRData(student), image: "logo.png?v=14",
+                width: size, height: size, type: "svg", data: idQRData(student), image: "3.png",
                 dotsOptions: { color: q.dotsColor, type: q.dotsType },
                 cornersSquareOptions: { color: q.cornersSquareColor, type: q.cornersSquareType },
                 cornersDotOptions: { color: q.cornersDotColor, type: q.cornersDotType },
@@ -570,7 +570,7 @@
                 imageOptions: { crossOrigin: "anonymous", hideBackgroundDots: true, imageSize: Math.min(0.32, Math.max(0.08, LP.size / q.width)), margin: 0 }
             });
             containerEl.innerHTML = "";
-            // QRCodeStyling clears a quiet transparent area around logo.png; the logo keeps its alpha channel.
+            // QRCodeStyling clears a quiet transparent area around 3.png; the logo keeps its alpha channel.
             containerEl.style.position = 'absolute';
             containerEl.style.inset = '0';
             containerEl.style.zIndex = '1';
@@ -585,8 +585,8 @@
                 if (liveSvg) { liveSvg.style.position = 'relative'; liveSvg.style.zIndex = '1'; }
             });
         }
-        // ID template background images: FRONT uses fro.png, BACK uses bg.png (no other names).
-        const ID_TPL_FILES = { front: 'fro.png?v=14', back: 'bg.png?v=14' };
+        // ID template background images: FRONT uses 1.png, BACK uses 2.png (no other names).
+        const ID_TPL_FILES = { front: '1.png', back: '2.png' };
         // Local template loader: try CORS-clean first (needed on http(s) hosting so the
         // canvas stays exportable), then plain (needed for file:// APK assets where
         // crossOrigin='anonymous' would fail).
@@ -626,9 +626,9 @@
         function idFrontHTML(student, L, K) {
             const C = L.churchName, D = L.detailsText;
             const row = (lab, val, style = D) => `<div style="display: flex; margin-bottom: ${Math.round(4 * K)}px;"><span style="width: ${style.labelWidth || D.labelWidth}; color: ${style.labelColor || D.labelColor};">${lab}</span> <span style="font-size:${style.fontSize || D.fontSize};font-weight:${style.fontWeight || D.fontWeight};color:${style.color || D.color};">${val}</span></div>`;
-            // logo.png mini logo above Full Name (position via dx/dy, hidden if logo.png missing)
+            // 3.png mini logo above Full Name (position via dx/dy, hidden if 3.png missing)
             const LP = getLogoPos('front', L);
-            const logo = `<img src="logo.png?v=14" alt="" style="display:block;flex-shrink:0;width:${Math.round(LP.size * K)}px;height:auto;max-width:none;margin-right:${Math.round(8 * K)}px;transform:translate(${(LP.dx * K).toFixed(1)}px,${(LP.dy * K).toFixed(1)}px);" onerror="this.remove()">`;
+            const logo = `<img src="3.png" alt="" style="display:block;flex-shrink:0;width:${Math.round(LP.size * K)}px;height:auto;max-width:none;margin-right:${Math.round(8 * K)}px;transform:translate(${(LP.dx * K).toFixed(1)}px,${(LP.dy * K).toFixed(1)}px);" onerror="this.remove()">`;
             return `
                 <div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:${Math.round(16 * K)}px;">
                     <div style="display:flex;align-items:center;justify-content:center;text-align:left;padding-left:${Math.round(8 * K)}px;padding-right:${Math.round(8 * K)}px;">
@@ -649,7 +649,7 @@
         }
         function idBackHTML(student, L, K, qrId) {
             const E = L.emergencyText;
-            const LP = getLogoPos('qr', L); // logo.png in QR center (offsets/sizes are scale-independent here)
+            const LP = getLogoPos('qr', L); // 3.png in QR center (offsets/sizes are scale-independent here)
             const grp = (lab, val) => `<div style="display: flex; flex-direction: column; margin-bottom: ${Math.round(12 * K)}px; align-items: flex-start;">
                     <span style="color: ${E.labelColor}; font-size: ${E.labelFontSize}; text-transform: uppercase; letter-spacing: 0.05em;">${lab}</span>
                     <span>${val}</span>
@@ -1724,7 +1724,7 @@
                 ctx.font = `${detailsFontWeight} ${detailsFontSize * S}px Inter, sans-serif`;
                 const rowLh = detailsFontSize * S * 1.5, rowGap = 4 * S;
                 const detailsH = rows.length * rowLh + (rows.length - 1) * rowGap;
-                // logo.png mini logo above Full Name (top of the left details column)
+                // 3.png mini logo above Full Name (top of the left details column)
                 const LPF = getLogoPos('front', L);
                 const logoBoxS = LPF.size * S;
                 const logoH = 0;
@@ -1799,7 +1799,7 @@
                 const qrImg = await svgToImg(qrSvgEl);
                 const qy = (H - qrH) / 2 + (parseFloat(L.qrCode.marginTop) || 0) * S;
                 if (qrImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(qrImg, qrX, qy, qrW, qrH); }
-                // The QR SVG already contains logo.png with transparent background and a cleared center gap.
+                // The QR SVG already contains 3.png with transparent background and a cleared center gap.
                 if (!ID_LOGO_IMG) {
                     // Keep the QR fallback label, but never draw a dotted/dashed frame around the QR.
                     ctx.fillStyle = '#6b7280'; ctx.font = `700 ${28}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1818,8 +1818,8 @@
 
         async function buildQrSvgForLayout(student, layout) {
             const q = layout.qrCode, LP = getLogoPos('qr', layout);
-            const logoImg = ID_LOGO_IMG || await loadLocalImg('logo.png?v=14');
-            let logoSource = 'logo.png?v=14';
+            const logoImg = ID_LOGO_IMG || await loadLocalImg('3.png');
+            let logoSource = '3.png';
             if (logoImg) {
                 try {
                     const logoCanvas = document.createElement('canvas');
