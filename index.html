@@ -13,6 +13,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="icon" type="image/png" href="icon-192.png">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
@@ -180,24 +181,15 @@
 </style>
 
     <script>
-    // One-time cleanup: remove stale app/service-worker caches so the latest HTML and
-    // 1.png, 2.png, 3.png are fetched. Service-worker registration is disabled
-    // here until its sw.js cache list is updated to the same asset names.
+    // PWA: register the service worker (offline support + install prompt).
+    // The new sw.js versions its own caches and clears old ones on activate,
+    // so the old one-time cache-cleanup script is no longer needed.
     (async () => {
       try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map(r => r.unregister()));
+        if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+          await navigator.serviceWorker.register('./sw.js');
         }
-        if (window.caches && caches.keys) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map(k => caches.delete(k)));
-        }
-        if (!sessionStorage.getItem('fh_cache_clean_v14')) {
-          sessionStorage.setItem('fh_cache_clean_v14', '1');
-          location.reload();
-        }
-      } catch (e) { console.warn('Cache cleanup:', e); }
+      } catch (e) { console.warn('Service worker not registered:', e); }
     })();
     </script>
 
@@ -3079,7 +3071,7 @@
       addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;btn.style.display='block';});
       btn.addEventListener('click',async()=>{if(!installEvent)return;installEvent.prompt();await installEvent.userChoice;installEvent=null;btn.style.display='none';});
       addEventListener('appinstalled',()=>{btn.style.display='none';});
-      // Service worker disabled for this cache refresh build.
+      // Service worker is registered in <head> (./sw.js).
     })();
     </script>
 </body>
