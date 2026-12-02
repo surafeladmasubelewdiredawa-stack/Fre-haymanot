@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Fre Haymanot</title>
     <link rel="manifest" href="manifest.webmanifest">
@@ -9,7 +12,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="icon-19bg.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
@@ -175,6 +178,29 @@
         @media(max-width:420px){.id-layout-fields{grid-template-columns:1fr}}
         .validation-placeholder::placeholder { color: #ef4444 !important; opacity: 1; }
 </style>
+
+    <script>
+    // One-time cleanup: remove stale app/service-worker caches so the latest HTML and
+    // fro.png, bg.png, logo.png are fetched. Service-worker registration is disabled
+    // here until its sw.js cache list is updated to the same asset names.
+    (async () => {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+        if (window.caches && caches.keys) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        if (!sessionStorage.getItem('fh_cache_clean_v14')) {
+          sessionStorage.setItem('fh_cache_clean_v14', '1');
+          location.reload();
+        }
+      } catch (e) { console.warn('Cache cleanup:', e); }
+    })();
+    </script>
+
 </head>
 <body>
 
@@ -467,7 +493,7 @@
         try { localStorage.removeItem('idLogoPos'); } catch (e) {} // clear any old saved arrow-nudges
         let ID_LOGO_IMG = null;
         // Preload logo.png once (shared by page display, preview and download canvas)
-        loadLocalImg('logo.png').then(im => {
+        loadLocalImg('logo.png?v=14').then(im => {
             ID_LOGO_IMG = im;
             if (typeof currentStudentId !== 'undefined' && currentStudentId) {
                 const v = document.getElementById('view-student-detail');
@@ -536,7 +562,7 @@
             const q = layout.qrCode;
             const LP = getLogoPos('qr', layout);
             const qr = new QRCodeStyling({
-                width: size, height: size, type: "svg", data: idQRData(student), image: "logo.png",
+                width: size, height: size, type: "svg", data: idQRData(student), image: "logo.png?v=14",
                 dotsOptions: { color: q.dotsColor, type: q.dotsType },
                 cornersSquareOptions: { color: q.cornersSquareColor, type: q.cornersSquareType },
                 cornersDotOptions: { color: q.cornersDotColor, type: q.cornersDotType },
@@ -560,7 +586,7 @@
             });
         }
         // ID template background images: FRONT uses fro.png, BACK uses bg.png (no other names).
-        const ID_TPL_FILES = { front: 'fro.png', back: 'bg.png' };
+        const ID_TPL_FILES = { front: 'fro.png?v=14', back: 'bg.png?v=14' };
         // Local template loader: try CORS-clean first (needed on http(s) hosting so the
         // canvas stays exportable), then plain (needed for file:// APK assets where
         // crossOrigin='anonymous' would fail).
@@ -602,7 +628,7 @@
             const row = (lab, val, style = D) => `<div style="display: flex; margin-bottom: ${Math.round(4 * K)}px;"><span style="width: ${style.labelWidth || D.labelWidth}; color: ${style.labelColor || D.labelColor};">${lab}</span> <span style="font-size:${style.fontSize || D.fontSize};font-weight:${style.fontWeight || D.fontWeight};color:${style.color || D.color};">${val}</span></div>`;
             // logo.png mini logo above Full Name (position via dx/dy, hidden if logo.png missing)
             const LP = getLogoPos('front', L);
-            const logo = `<img src="logo.png" alt="" style="display:block;flex-shrink:0;width:${Math.round(LP.size * K)}px;height:auto;max-width:none;margin-right:${Math.round(8 * K)}px;transform:translate(${(LP.dx * K).toFixed(1)}px,${(LP.dy * K).toFixed(1)}px);" onerror="this.remove()">`;
+            const logo = `<img src="logo.png?v=14" alt="" style="display:block;flex-shrink:0;width:${Math.round(LP.size * K)}px;height:auto;max-width:none;margin-right:${Math.round(8 * K)}px;transform:translate(${(LP.dx * K).toFixed(1)}px,${(LP.dy * K).toFixed(1)}px);" onerror="this.remove()">`;
             return `
                 <div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:${Math.round(16 * K)}px;">
                     <div style="display:flex;align-items:center;justify-content:center;text-align:left;padding-left:${Math.round(8 * K)}px;padding-right:${Math.round(8 * K)}px;">
@@ -1792,8 +1818,8 @@
 
         async function buildQrSvgForLayout(student, layout) {
             const q = layout.qrCode, LP = getLogoPos('qr', layout);
-            const logoImg = ID_LOGO_IMG || await loadLocalImg('logo.png');
-            let logoSource = 'logo.png';
+            const logoImg = ID_LOGO_IMG || await loadLocalImg('logo.png?v=14');
+            let logoSource = 'logo.png?v=14';
             if (logoImg) {
                 try {
                     const logoCanvas = document.createElement('canvas');
@@ -2845,9 +2871,7 @@
       addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;btn.style.display='block';});
       btn.addEventListener('click',async()=>{if(!installEvent)return;installEvent.prompt();await installEvent.userChoice;installEvent=null;btn.style.display='none';});
       addEventListener('appinstalled',()=>{btn.style.display='none';});
-      if('serviceWorker' in navigator && location.protocol!=='file:'){
-        addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('PWA service worker:',e)));
-      }
+      // Service worker disabled for this cache refresh build.
     })();
     </script>
 </body>
