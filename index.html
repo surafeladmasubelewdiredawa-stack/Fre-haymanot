@@ -180,22 +180,25 @@
 </style>
 
     <script>
-    // Register the service worker (sw.js) for offline support and PWA
-    // installability. The old per-load cache-nuke that was here has been
-    // removed: sw.js now handles its own cache versioning and deletes any
-    // stale caches from previous versions on activate.
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js')
-          .then(reg => console.log('SW registered:', reg.scope))
-          .catch(err => {
-            console.error('SW registration failed:', err);
-            if (location.protocol === 'file:') {
-              console.warn('Cannot install from file:// - serve via HTTPS or localhost');
-            }
-          });
-      });
-    }
+    // One-time cleanup: remove stale app/service-worker caches so the latest HTML and
+    // 1.png, 2.png, 3.png are fetched. Service-worker registration is disabled
+    // here until its sw.js cache list is updated to the same asset names.
+    (async () => {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+        if (window.caches && caches.keys) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        if (!sessionStorage.getItem('fh_cache_clean_v14')) {
+          sessionStorage.setItem('fh_cache_clean_v14', '1');
+          location.reload();
+        }
+      } catch (e) { console.warn('Cache cleanup:', e); }
+    })();
     </script>
 
 </head>
@@ -233,10 +236,19 @@
             <h2 class="text-lg font-bold mb-3 text-white tracking-tight">Attendance</h2>
             <div id="attendance-mode-actions" class="grid grid-cols-2 gap-3 mb-4">
                 <button type="button" onclick="selectAttendanceMode('mark')" class="rounded-2xl border border-indigo-400/40 bg-gradient-to-br from-indigo-600 to-purple-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-pen-to-square text-2xl mb-2"></i><span class="block font-bold">Mark</span><span class="block text-xs text-indigo-100 mt-1">Enter student marks</span>
+                    <i class="fa-solid fa-pen-to-square text-2xl mb-2"></i><span class="block font-bold">Enter Student Mark</span>
                 </button>
                 <button type="button" onclick="selectAttendanceMode('attendance')" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-clipboard-check text-2xl mb-2"></i><span class="block font-bold">Attendance</span><span class="block text-xs text-emerald-100 mt-1">View attendance table</span>
+                    <i class="fa-solid fa-clipboard-check text-2xl mb-2"></i><span class="block font-bold">View Attendance Table</span>
+                </button>
+                <button type="button" onclick="openDirectAttendanceClass(9)" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
+                    <i class="fa-solid fa-users text-2xl mb-2"></i><span class="block font-bold">የወጣቶች</span>
+                </button>
+                <button type="button" onclick="openDirectAttendanceClass(10)" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
+                    <i class="fa-solid fa-users text-2xl mb-2"></i><span class="block font-bold">ማእከላዊያን</span>
+                </button>
+                <button type="button" onclick="openDirectAttendanceClass(11)" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
+                    <i class="fa-solid fa-users text-2xl mb-2"></i><span class="block font-bold">ታዳጊ</span>
                 </button>
             </div>
             <div id="attendance-class-picker" class="hidden">
@@ -727,8 +739,9 @@
                 classContainer.appendChild(classBtn);
             }
 
-            // Attendance picker has Class 1–11. Classes 9–11 are hidden in Mark mode.
-            for (let i = 1; i <= 11; i++) {
+            // The two picker actions contain Classes 1–8 only.
+            // Classes 9–11 are separate direct buttons on the Attendance home screen.
+            for (let i = 1; i <= 8; i++) {
                 const attBtn = document.createElement('button');
                 attBtn.className = 'cls-icon-btn';
                 attBtn.dataset.classNumber = String(i);
@@ -743,6 +756,16 @@
         }
 
         let attendanceMode = 'attendance';
+
+        // Class 9, 10 and 11 open their Attendance tables directly from the
+        // Attendance home screen; they are not part of the Mark/class picker.
+        function openDirectAttendanceClass(classNum) {
+            attendanceMode = 'attendance';
+            const attContainer = document.getElementById('attendance-buttons-container');
+            if (attContainer) attContainer.dataset.mode = 'attendance';
+            openAttendanceTable(Number(classNum), false);
+        }
+
         function selectAttendanceMode(mode) {
             attendanceMode = mode === 'mark' ? 'mark' : 'attendance';
             const attContainer = document.getElementById('attendance-buttons-container');
@@ -959,14 +982,51 @@
                 const attendance = getAttendanceData();
                 delete attendance[deletedId];
                 saveAttendanceData(attendance);
+                const marks = getMarksData();
+                delete marks[deletedId];
+                saveMarksData(marks);
                 currentStudentId = null;
                 openClassStudents(classNum);
                 showToastApp('Student deleted successfully');
             });
         }
 
-        function getAttendanceData() { return JSON.parse(localStorage.getItem('churchAttendance')) || {}; }
-        function saveAttendanceData(data) { localStorage.setItem('churchAttendance', JSON.stringify(data)); if (typeof idbSet === 'function') idbSet('churchAttendance', data); if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_attendance_sync'); if (typeof pushAttendanceToFirebase === 'function') pushAttendanceToFirebase(); }
+        function readDataStore(key) {
+            try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
+            catch (e) { return {}; }
+        }
+        function getAttendanceData() { return readDataStore('churchAttendance'); }
+        function getMarksData() { return readDataStore('churchMarks'); }
+        function getDataForMode(mode = attendanceMode) { return mode === 'mark' ? getMarksData() : getAttendanceData(); }
+        function saveAttendanceData(data) {
+            localStorage.setItem('churchAttendance', JSON.stringify(data));
+            if (typeof idbSet === 'function') idbSet('churchAttendance', data);
+            if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_attendance_sync');
+            if (typeof pushAttendanceToFirebase === 'function') pushAttendanceToFirebase();
+        }
+        function saveMarksData(data) {
+            localStorage.setItem('churchMarks', JSON.stringify(data));
+            if (typeof idbSet === 'function') idbSet('churchMarks', data);
+            if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_marks_sync');
+            if (typeof pushMarksToFirebase === 'function') pushMarksToFirebase();
+        }
+        // v21 stored both screens in churchAttendance. Preserve a backup, then
+        // move legacy rows to the Mark store so they cannot reappear in Attendance.
+        function migrateLegacyLocalData() {
+            if (localStorage.getItem('fh_mark_attendance_split_v1') === '1') return;
+            const legacy = getAttendanceData();
+            const existingMarks = getMarksData();
+            if (Object.keys(legacy).length) {
+                try { localStorage.setItem('churchAttendance_legacy_backup', JSON.stringify(legacy)); } catch (e) {}
+                const merged = Object.assign({}, legacy, existingMarks);
+                localStorage.setItem('churchMarks', JSON.stringify(merged));
+                if (typeof idbSet === 'function') idbSet('churchMarks', merged);
+                localStorage.setItem('churchAttendance', '{}');
+                if (typeof idbSet === 'function') idbSet('churchAttendance', {});
+                if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_marks_sync');
+            }
+            localStorage.setItem('fh_mark_attendance_split_v1', '1');
+        }
 
         function openAttendanceTable(classNum, editMode = attendanceMode === 'mark') {
             currentClass = classNum;
@@ -1019,7 +1079,7 @@
                 });
             }
             const classStudents = classStudentsOf(classNum).sort((a, b) => a.firstName.localeCompare(b.firstName));
-            const attData = getAttendanceData();
+            const attData = getDataForMode(tableMode);
             const mxRaw = maxMarkOfClass(classNum); // highest mark actually registered in this class
             const mx = Math.max(mxRaw, 1);
 
@@ -1065,7 +1125,7 @@
             const oldValue = cell.dataset.value || '';
             const student = students.find(st => String(st.id) === String(studentId));
             const firstRequired = Math.max(0, (parseInt(student && student.startMark, 10) || 1) - 1);
-            const existingMarks = getAttendanceData()[studentId] || [];
+            const existingMarks = getMarksData()[studentId] || [];
             if (!updating) {
                 for (let prior = firstRequired; prior < markIndex; prior++) {
                     if (String(existingMarks[prior] ?? '') === '') {
@@ -1087,10 +1147,10 @@
                 if (raw === '' || !/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 50) {
                     showToastApp('Enter a mark number from 0 to 50'); renderAttendanceTable(currentClass); return;
                 }
-                const data = getAttendanceData();
+                const data = getMarksData();
                 const marks = Array.isArray(data[studentId]) ? data[studentId].slice() : Array(26).fill('');
                 marks[markIndex] = raw; data[studentId] = marks;
-                saveAttendanceData(data);
+                saveMarksData(data);
                 if (updating) saveCellChangeLog(studentId, markIndex, 'mark', oldValue, raw, reason);
                 renderAttendanceTable(currentClass);
                 showToastApp(updating ? 'Mark updated' : 'Mark saved');
@@ -1156,9 +1216,10 @@
                 const sid = modal.dataset.sid, mi = Number(modal.dataset.mi), type = modal.dataset.type;
                 const oldValue = String(modal.dataset.old ?? '');
                 const newValue = String(Number(valueInput));
-                const data = getAttendanceData();
+                const data = getDataForMode(type);
                 const marks = Array.isArray(data[sid]) ? data[sid].slice() : Array(26).fill('');
-                marks[mi] = newValue; data[sid] = marks; saveAttendanceData(data);
+                marks[mi] = newValue; data[sid] = marks;
+                if (type === 'mark') saveMarksData(data); else saveAttendanceData(data);
                 saveCellChangeLog(sid, mi, type, oldValue, newValue, reason);
                 modal.classList.remove('active');
                 renderAttendanceTable(currentClass);
@@ -1606,7 +1667,7 @@
                 notify(`${st.firstName} is in Class ${sCls}, not Class ${sess.classNum}`);
                 return 1200;
             }
-            const d = getAttendanceData();
+            const d = getAttendanceData(); // QR scanner records Attendance separately from manual Marks
             if (!d[st.id]) d[st.id] = Array(26).fill('');
             const idx = sess.mark - 1;
             if (sess.scanned[st.id] || (d[st.id][idx] || '') !== '') {
@@ -1622,7 +1683,7 @@
             if (firstScan) { sess.end = Date.now() + SCAN_WINDOW_SEC * 1000; startCountdownUI(sess); } // countdown starts on first success
             persistSession();
             if ('vibrate' in navigator) navigator.vibrate(300);
-            updateMarkCellUI(st.id, sess.mark, String(score));
+            updateMarkCellUI(st.id, sess.mark, String(score), null, 'attendance');
             notify(`Mark ${sess.mark}: Score ${score} \u2014 ${st.firstName} ${st.lastName}`);
             return 1500;
         }
@@ -2041,8 +2102,8 @@
                 return classText !== '' && Number(classText) === wanted;
             });
         }
-        function maxMarkOfClass(n) {
-            const d = getAttendanceData(); let mx = 0;
+        function maxMarkOfClass(n, mode = getActiveAttendanceMode()) {
+            const d = getDataForMode(mode); let mx = 0;
             classStudentsOf(n).forEach(s => { const m = d[s.id] || []; for (let i = 0; i < 26; i++) if (String(m[i] ?? '') !== '') mx = Math.max(mx, i + 1); });
             return mx;
         }
@@ -2052,7 +2113,7 @@
         function nextIncompleteMarkOfClass(n) {
             const list = classStudentsOf(n);
             if (!list.length) return 1;
-            const d = getAttendanceData();
+            const d = getAttendanceData(); // QR scan sessions belong to Attendance
             for (let i = 0; i < 26; i++) {
                 const incomplete = list.some(st => {
                     const firstMark = Math.max(1, Math.min(26, parseInt(st.startMark, 10) || 1));
@@ -2199,14 +2260,14 @@
         }
 
         // ---- Live table cell updates ----
-        function updateMarkCellUI(studentId, mark, val, title) {
+        function updateMarkCellUI(studentId, mark, val, title, mode = getActiveAttendanceMode()) {
             const row = document.querySelector(`#attendance-table-body tr[data-sid="${studentId}"]`);
             if (!row) return;
             const cell = row.cells[2 + mark]; if (!cell) return;
             cell.innerHTML = `<span style="color:${MARK_COLORS[val] || '#f3f4f6'};font-size:1.1rem;font-weight:bold">${val}</span>`;
             cell.dataset.value = val; cell.title = title || `Mark ${mark}: Score ${val}`;
             // When this is the student's FIRST registered mark, the days before it display 0
-            const mArr = (getAttendanceData()[studentId]) || [];
+            const mArr = (getDataForMode(mode)[studentId]) || [];
             let firstIdx = -1;
             for (let fi = 0; fi < 26; fi++) { if (String(mArr[fi] ?? '') !== '') { firstIdx = fi; break; } }
             const stForStart = students.find(x => x.id === studentId);
@@ -2226,7 +2287,7 @@
             let t = 0; for (let i = 3; i <= 28; i++) t += parseInt(row.cells[i].dataset.value || '0') || 0;
             const st = students.find(x => x.id === row.dataset.sid);
             const cls = st ? getCleanClassNumber(st.className) : currentClass;
-            const mx = Math.max(maxMarkOfClass(cls), 1);
+            const mx = Math.max(maxMarkOfClass(cls, getActiveAttendanceMode()), 1);
             row.cells[29].textContent = t; row.cells[29].style.color = '#a5b4fc';
             row.cells[30].textContent = ((t / (mx * 50)) * 100).toFixed(1); row.cells[30].style.color = '#a5b4fc';
         }
@@ -2240,9 +2301,10 @@
                 const ci = td.cellIndex;
                 if (ci >= 3 && ci <= 28 && (td.dataset.value === '0' || (td.dataset.value === '2' && (td.title || '').startsWith('Permission')))) {
                     const row = td.closest('tr'); const sid = row.dataset.sid; const mark = ci - 2;
-                    const d = getAttendanceData(); if (!d[sid]) return;
-                    if (td.dataset.value === '0') { d[sid][mark - 1] = '2'; saveAttendanceData(d); updateMarkCellUI(sid, mark, '2', `Permission Mark ${mark}`); }
-                    else { d[sid][mark - 1] = '0'; saveAttendanceData(d); updateMarkCellUI(sid, mark, '0', `Absent on Mark ${mark}`); }
+                    const mode = getActiveAttendanceMode();
+                    const d = getDataForMode(mode); if (!d[sid]) return;
+                    if (td.dataset.value === '0') { d[sid][mark - 1] = '2'; if (mode === 'mark') saveMarksData(d); else saveAttendanceData(d); updateMarkCellUI(sid, mark, '2', `Permission Mark ${mark}`); }
+                    else { d[sid][mark - 1] = '0'; if (mode === 'mark') saveMarksData(d); else saveAttendanceData(d); updateMarkCellUI(sid, mark, '0', `Absent on Mark ${mark}`); }
                     if ('vibrate' in navigator) navigator.vibrate(60);
                 }
             });
@@ -2285,7 +2347,7 @@
         function getHistory() { try { return JSON.parse(localStorage.getItem('churchAttHistory') || '[]'); } catch (e) { return []; } }
         function saveHistory(h) { localStorage.setItem('churchAttHistory', JSON.stringify(h)); if (typeof idbSet === 'function') idbSet('churchAttHistory', h); }
         function classHasMarks(classNum) {
-            const d = getAttendanceData(); let any = false;
+            const d = getDataForMode(getActiveAttendanceMode()); let any = false;
             classStudentsOf(classNum).forEach(s => { const m = d[s.id] || []; for (let i = 0; i < 26; i++) if (m[i] && m[i] !== '') any = true; });
             return any;
         }
@@ -2306,7 +2368,7 @@
             measurementId: "G-BBB77HK26W"
         };
 
-        let fb = null, fbReady = false, unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, applyingRemote = false;
+        let fb = null, fbReady = false, unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, unsubscribeMarks = null, applyingRemote = false;
 
         async function loadFirebase() {
             if (fbReady) return true;
@@ -2320,7 +2382,8 @@
                     ref: fdb.ref, push: fdb.push, onValue: fdb.onValue, remove: fdb.remove, get: fdb.get, set: fdb.set, db,
                     historyRef: fdb.ref(db, 'history'),
                     studentsRef: fdb.ref(db, 'students'),
-                    attRef: fdb.ref(db, 'attendance')
+                    attRef: fdb.ref(db, 'attendance'),
+                    markRef: fdb.ref(db, 'marks')
                 };
                 fbReady = true;
                 return true;
@@ -2443,19 +2506,24 @@
                     localStorage.setItem('churchAttendance', JSON.stringify(a));
                     restored = true;
                 }
+                const m = await idbGet('churchMarks');
+                if (m && typeof m === 'object' && Object.keys(m).length && Object.keys(getMarksData()).length === 0) {
+                    localStorage.setItem('churchMarks', JSON.stringify(m));
+                    restored = true;
+                }
                 const h = await idbGet('churchAttHistory');
                 if (Array.isArray(h) && h.length && getHistory().length === 0) {
                     localStorage.setItem('churchAttHistory', JSON.stringify(h));
                     restored = true;
                 }
-                for (const pendingKey of ['pending_students_sync', 'pending_attendance_sync']) {
+                for (const pendingKey of ['pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync']) {
                     const pendingValue = await idbGet(pendingKey);
                     if (pendingValue === '1' && localStorage.getItem(pendingKey) !== '1') localStorage.setItem(pendingKey, '1');
                 }
                 if (restored) {
                     refreshVisibleViews();
                     autoOpenFirstStudentID();
-                    setTimeout(() => { pushStudentsToFirebase(); pushAttendanceToFirebase(); }, 3000); // re-seed cloud once Firebase is ready
+                    setTimeout(() => { pushStudentsToFirebase(); pushAttendanceToFirebase(); pushMarksToFirebase(); queueRosterMirrorSync(); }, 3000); // restore this app's cloud and roster-only mirrors
                 }
             } catch (e) { console.warn('Restore from database backup failed:', e); }
         }
@@ -2472,6 +2540,87 @@
             localStorage.removeItem(key);
             if (typeof idbSet === 'function') idbSet(key, null);
         }
+
+        // Roster-only mirrors: send essential student identity fields to the
+        // Mezmur and Education attendance apps. Attendance, marks and history
+        // are NEVER copied from this app to either project.
+        const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex'];
+        function getClass1to8Roster() {
+            return (Array.isArray(students) ? students : [])
+                .filter(s => {
+                    const match = String(s.className || '').match(/\d+/);
+                    const n = match ? Number(match[0]) : 0;
+                    return n >= 1 && n <= 8;
+                })
+                .map(s => Object.fromEntries(FH_ROSTER_FIELDS
+                    .filter(key => s[key] !== undefined && s[key] !== null)
+                    .map(key => [key, s[key]])));
+        }
+
+        const FH_EDUCATION_CONFIG = {
+            apiKey: "AIzaSyD1lHyDr5V5hfF2g26r_UCtA-eBW1wSYcY",
+            authDomain: "fre-haymanot-education.firebaseapp.com",
+            databaseURL: "https://fre-haymanot-education-default-rtdb.firebaseio.com",
+            projectId: "fre-haymanot-education",
+            storageBucket: "fre-haymanot-education.firebasestorage.app",
+            messagingSenderId: "272438198378",
+            appId: "1:272438198378:web:fd4ccef4059fa01b378a13",
+            measurementId: "G-3NPCKQM20Z"
+        };
+        const FH_MEZMUR_CONFIG = {
+            apiKey: "AIzaSyD04fHNxP6e4WHIPszeYjDKgvXQuH5LSyI",
+            authDomain: "fre-haymanot-mezmur.firebaseapp.com",
+            databaseURL: "https://fre-haymanot-mezmur-default-rtdb.firebaseio.com",
+            projectId: "fre-haymanot-mezmur",
+            storageBucket: "fre-haymanot-mezmur.firebasestorage.app",
+            messagingSenderId: "221261482893",
+            appId: "1:221261482893:web:68b4424089ac07df524bc4",
+            measurementId: "G-C8GM2XFWEX"
+        };
+        const fhRosterMirrors = [
+            { name: 'FreHaymanotEducationRosterMirror', config: FH_EDUCATION_CONFIG, path: 'freHaymanotEducation/students' },
+            { name: 'FreHaymanotMezmurRosterMirror', config: FH_MEZMUR_CONFIG, path: 'freeHaymanotMezmur/students' }
+        ];
+        const fhRosterMirrorDbs = new Map();
+        let fhRosterMirrorTimer = null;
+
+        async function initRosterMirror(target) {
+            if (fhRosterMirrorDbs.has(target.name)) return fhRosterMirrorDbs.get(target.name);
+            try {
+                const fa = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js");
+                const fdb = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js");
+                const app = fa.initializeApp(target.config, target.name);
+                const db = fdb.getDatabase(app);
+                const api = { ref: fdb.ref, set: fdb.set, db };
+                fhRosterMirrorDbs.set(target.name, api);
+                return api;
+            } catch (e) {
+                console.warn(target.name + ' is not ready:', e);
+                return null;
+            }
+        }
+
+        async function pushRosterToAttendanceApps() {
+            if (!navigator.onLine) return;
+            const rosterOnly = getClass1to8Roster();
+            await Promise.all(fhRosterMirrors.map(async target => {
+                const api = await initRosterMirror(target);
+                if (!api) return;
+                try {
+                    await api.set(api.ref(api.db, target.path), rosterOnly);
+                    console.info(target.name + ': student roster synced (no attendance data).');
+                } catch (e) {
+                    console.warn(target.name + ': roster sync will retry:', e);
+                }
+            }));
+        }
+        function queueRosterMirrorSync() {
+            clearTimeout(fhRosterMirrorTimer);
+            fhRosterMirrorTimer = setTimeout(pushRosterToAttendanceApps, 800);
+        }
+        window.addEventListener('online', queueRosterMirrorSync);
+        setTimeout(queueRosterMirrorSync, 2500);
+
         function persistStudents() {
             const snapshot = JSON.stringify(students);
             try { localStorage.setItem('churchStudents', snapshot); }
@@ -2485,6 +2634,7 @@
                 try { markCloudPending('pending_students_sync'); } catch (e) { console.warn('Sync queue save failed:', e); }
             }
             try { pushStudentsToFirebase(); } catch (e) { console.warn('Cloud sync start failed:', e); }
+            try { queueRosterMirrorSync(); } catch (e) { console.warn('Roster mirror queue failed:', e); }
         }
         async function pushStudentsToFirebase() {
             if (!fbReady || !navigator.onLine || applyingRemote) return;
@@ -2512,6 +2662,20 @@
             } catch (e) {
                 markCloudPending('pending_attendance_sync');
                 console.warn('Attendance sync failed; will retry when online:', e);
+                setSyncBadge('off');
+            }
+        }
+        async function pushMarksToFirebase() {
+            if (!fbReady || !navigator.onLine || applyingRemote) return;
+            const snapshot = JSON.stringify(getMarksData());
+            setSyncBadge('syncing');
+            try {
+                await fb.set(fb.markRef, JSON.parse(snapshot));
+                if (JSON.stringify(getMarksData()) === snapshot) clearCloudPending('pending_marks_sync');
+                setSyncBadge('on');
+            } catch (e) {
+                markCloudPending('pending_marks_sync');
+                console.warn('Marks sync failed; will retry when online:', e);
                 setSyncBadge('off');
             }
         }
@@ -2576,6 +2740,26 @@
                     if (Object.keys(d).length) pushAttendanceToFirebase(); // seed cloud with local marks
                 }
             }, (err) => { console.error('Firebase attendance error:', err); });
+            if (unsubscribeMarks) { try { unsubscribeMarks(); } catch (e) {} }
+            unsubscribeMarks = fb.onValue(fb.markRef, (snap) => {
+                if (localStorage.getItem('pending_marks_sync') === '1') {
+                    pushMarksToFirebase();
+                    return;
+                }
+                if (snap.exists()) {
+                    const cloud = snap.val() || {};
+                    if (JSON.stringify(cloud) !== JSON.stringify(getMarksData())) {
+                        applyingRemote = true;
+                        localStorage.setItem('churchMarks', JSON.stringify(cloud));
+                        idbSet('churchMarks', cloud);
+                        applyingRemote = false;
+                        refreshVisibleViews();
+                    }
+                } else {
+                    const data = getMarksData();
+                    if (Object.keys(data).length) pushMarksToFirebase();
+                }
+            }, (err) => { console.error('Firebase marks error:', err); });
         }
 
         function loadHistoryFromFirebase() {
@@ -2611,14 +2795,39 @@
             showToastApp('History deleted');
         }
 
+        async function migrateLegacyCloudData() {
+            if (localStorage.getItem('fh_cloud_mark_split_v1') === '1') return;
+            try {
+                const [attendanceSnap, marksSnap] = await Promise.all([fb.get(fb.attRef), fb.get(fb.markRef)]);
+                const legacy = attendanceSnap.exists() ? (attendanceSnap.val() || {}) : {};
+                const cloudMarks = marksSnap.exists() ? (marksSnap.val() || {}) : {};
+                if (Object.keys(legacy).length) {
+                    try { localStorage.setItem('churchAttendance_cloud_legacy_backup', JSON.stringify(legacy)); } catch (e) {}
+                    try { await fb.set(fbRef('legacy/attendanceBackup'), legacy); } catch (backupError) { console.warn('Cloud legacy backup copy failed:', backupError); }
+                    // Existing cloud Marks win; local Marks win over both.
+                    const merged = Object.assign({}, legacy, cloudMarks, getMarksData());
+                    await fb.set(fb.markRef, merged);
+                    await fb.set(fb.attRef, {});
+                    localStorage.setItem('churchMarks', JSON.stringify(merged));
+                    if (typeof idbSet === 'function') idbSet('churchMarks', merged);
+                    clearCloudPending('pending_marks_sync');
+                }
+                localStorage.setItem('fh_cloud_mark_split_v1', '1');
+            } catch (e) {
+                console.warn('Legacy cloud Mark/Attendance split will retry:', e);
+            }
+        }
+
         async function initFirebaseSync() {
             const ok = await loadFirebase();
             if (!ok) return;
+            await migrateLegacyCloudData();
             migrateLocalHistoryToCloud();
             await syncPendingHistoryToFirebase();
             await syncPendingHistoryDeletions();
             if (localStorage.getItem('pending_students_sync') === '1') await pushStudentsToFirebase();
             if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
+            if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
             loadHistoryFromFirebase();
             subscribeCloudData();
         }
@@ -2630,9 +2839,11 @@
                 await syncPendingHistoryDeletions();
                 if (localStorage.getItem('pending_students_sync') === '1') await pushStudentsToFirebase();
                 if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
+                if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
                 loadHistoryFromFirebase();
                 pushStudentsToFirebase();
                 pushAttendanceToFirebase();
+                pushMarksToFirebase();
                 subscribeCloudData();
             }
         });
@@ -2657,8 +2868,8 @@
         document.getElementById('archive-cancel-btn').onclick = () => archiveModal.classList.remove('active');
 
         function doMoveToHistory(classNum, title, archiveMode = attendanceMode) {
-            const d = getAttendanceData();
-            const mx = Math.max(maxMarkOfClass(classNum), 1);
+            const mx = Math.max(maxMarkOfClass(classNum, archiveMode), 1);
+            const d = getDataForMode(archiveMode);
             const rows = classStudentsOf(classNum).slice().sort((a, b) => a.firstName.localeCompare(b.firstName)).map(s => {
                 const marks = d[s.id] || Array(26).fill('');
                 let total = 0; for (let i = 0; i < 26; i++) total += parseInt(marks[i] || '0') || 0;
@@ -2674,7 +2885,7 @@
             const hist = getHistory(); hist.push(entry); saveHistory(hist);
             queueHistoryForSync(entry);
             classStudentsOf(classNum).forEach(s => { d[s.id] = Array(26).fill(''); });
-            saveAttendanceData(d);
+            if (archiveMode === 'mark') saveMarksData(d); else saveAttendanceData(d);
             const ms = scanSessions[classNum];
             if (ms) {
                 if (ms.timer) clearInterval(ms.timer);
@@ -2805,7 +3016,7 @@
         };
 
         function getTableData(classNum, filterPct) {
-            const d = getAttendanceData();
+            const d = getDataForMode(getActiveAttendanceMode());
             const sts = classStudentsOf(classNum).slice().sort((a, b) => a.firstName.localeCompare(b.firstName));
             if (!sts.length) return null;
             const mx = Math.max(maxMarkOfClass(classNum), 1);
@@ -2927,9 +3138,12 @@
 
         bindGlobalHandlers();
         restoreSession();
-        restoreLocalBackup();
+        restoreLocalBackup().then(() => {
+            migrateLegacyLocalData();
+            initFirebaseSync();
+            setTimeout(() => { pushStudentsToFreHaymanotEducation(); }, 2500);
+        });
         initApp();
-        initFirebaseSync();
     </script>
 
     <div id="pwa-tools" style="position:fixed;right:12px;bottom:12px;z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px Inter,Arial,sans-serif">
@@ -2942,7 +3156,7 @@
       addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;btn.style.display='block';});
       btn.addEventListener('click',async()=>{if(!installEvent)return;installEvent.prompt();await installEvent.userChoice;installEvent=null;btn.style.display='none';});
       addEventListener('appinstalled',()=>{btn.style.display='none';});
-      // Service worker is registered in <head> (sw.js) - install now works.
+      // Service worker disabled for this cache refresh build.
     })();
     </script>
 </body>
