@@ -1791,8 +1791,8 @@
             ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, ID_CARD_W - 2, ID_CARD_H - 2);
         }
 
-        async function composeIDFace(student, side, qrSvgEl) {
-            const L = ID_LAYOUT, S = ID_S, W = ID_CARD_W, H = ID_CARD_H;
+        async function composeIDFace(student, side, qrSvgEl, layout = ID_LAYOUT) {
+            const L = layout, S = ID_S, W = ID_CARD_W, H = ID_CARD_H;
             const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
             const ctx = cv.getContext('2d');
             roundRectPath(ctx, 0, 0, W, H, 32); ctx.save(); ctx.clip();
@@ -1805,6 +1805,8 @@
             const emergencyFontSize = Math.max(1, parseFloat(L.emergencyText.fontSize) || 11);
             const emergencyLabelFontSize = Math.max(1, parseFloat(L.emergencyText.labelFontSize) || 10);
             const emergencyFontWeight = L.emergencyText.fontWeight || '600';
+            // Read the latest numeric offsets from the selected layout during each PNG render.
+            const px = (obj, key) => { const n = parseFloat(obj && obj[key]); return Number.isFinite(n) ? n : 0; };
             try { await Promise.all([
                 document.fonts.load(`${churchFontWeight} ${churchFontSize * S}px Inter`),
                 document.fonts.load(`${detailsFontWeight} ${detailsFontSize * S}px Inter`),
@@ -1819,20 +1821,22 @@
                 ctx.font = `${churchFontWeight} ${churchFontSize * S}px Inter, sans-serif`;
                 ctx.letterSpacing = '1.5px';
                 ctx.fillStyle = L.churchName.color;
-                let y = PAD + parseInt(L.churchName.marginTop) * S;
+                let y = PAD + px(L.churchName, 'marginTop') * S;
                 const lhC = churchFontSize * S * 1.2;
                 const LPHeader = getLogoPos('front', L);
                 const logoHeaderS = LPHeader.size * S;
                 const headerLogoW = ID_LOGO_IMG ? logoHeaderS + 10 * S : 0;
+                const churchLeft = PAD + px(L.churchName, 'marginLeft') * S;
+                const churchRight = PAD + px(L.churchName, 'marginRight') * S;
                 if (ID_LOGO_IMG) {
                     const ir = Math.min(logoHeaderS / ID_LOGO_IMG.naturalWidth, logoHeaderS / ID_LOGO_IMG.naturalHeight);
-                    ctx.drawImage(ID_LOGO_IMG, PAD + LPHeader.dx * S, y + LPHeader.dy * S, ID_LOGO_IMG.naturalWidth * ir, ID_LOGO_IMG.naturalHeight * ir);
+                    ctx.drawImage(ID_LOGO_IMG, churchLeft + LPHeader.dx * S, y + LPHeader.dy * S, ID_LOGO_IMG.naturalWidth * ir, ID_LOGO_IMG.naturalHeight * ir);
                 }
-                const titleX = PAD + headerLogoW;
-                const titleW = W - PAD * 2 - headerLogoW;
+                const titleX = churchLeft + headerLogoW;
+                const titleW = Math.max(20, W - PAD - churchRight - titleX);
                 wrapTextLines(ctx, ID_CHURCH_TITLE, titleW).forEach(ln => { ctx.fillText(ln, titleX, y); y += lhC; });
                 ctx.letterSpacing = '0px';
-                const headerBottom = y + parseInt(L.churchName.marginBottom) * S;
+                const headerBottom = y + px(L.churchName, 'marginBottom') * S;
 
                 // LEFT: all fields (Full Name, Age, Phone, Sex, Class) —
                 // RIGHT: circular photo with a dotted yellow ring (yellow line dot circle).
@@ -1843,9 +1847,14 @@
                     ['Sex :', student.sex || 'N/A', L.detailsText],
                     ['Class :', student.className || 'N/A', L.classNameText]
                 ];
-                ctx.font = `${detailsFontWeight} ${detailsFontSize * S}px Inter, sans-serif`;
-                const rowLh = detailsFontSize * S * 1.5, rowGap = 4 * S;
-                const detailsH = rows.length * rowLh + (rows.length - 1) * rowGap;
+                const rowGap = 4 * S;
+                const rowMetrics = rows.map(r => {
+                    const style = r[2] || L.detailsText;
+                    const fs = Math.max(1, parseFloat(style.fontSize) || detailsFontSize);
+                    const isDetailsBlock = style === L.detailsText;
+                    return { style, fs, top: isDetailsBlock ? 0 : px(style, 'marginTop') * S, bottom: isDetailsBlock ? 0 : px(style, 'marginBottom') * S, height: fs * S * 1.5 };
+                });
+                const detailsH = rowMetrics.reduce((sum, m) => sum + m.top + m.height + m.bottom, 0) + (rows.length - 1) * rowGap;
                 // 3.png mini logo above Full Name (top of the left details column)
                 const LPF = getLogoPos('front', L);
                 const logoBoxS = LPF.size * S;
@@ -1860,7 +1869,8 @@
                 const blockY = zoneTop + Math.max((zoneBottom - zoneTop - blockH) / 2, 0) - 65 * S;
 
                 const picImg = await loadImgSafe(student.pic);
-                const wrapX = W - PAD - wrapS, wrapY = blockY + (blockH - wrapS) / 2;
+                const wrapX = W - PAD - wrapS - px(L.profilePic, 'marginRight') * S + px(L.profilePic, 'marginLeft') * S;
+                const wrapY = blockY + (blockH - wrapS) / 2 + px(L.profilePic, 'marginTop') * S - px(L.profilePic, 'marginBottom') * S;
                 const picX = wrapX + ringGap + ringW, picY = wrapY + ringGap + ringW;
                 const pcx = picX + photoS / 2, pcy = picY + photoS / 2;
                 ctx.save(); ctx.beginPath(); ctx.arc(pcx, pcy, photoS / 2, 0, Math.PI * 2); ctx.clip();
@@ -1879,33 +1889,40 @@
                 if (ringStyle !== 'solid') { ctx.setLineDash([0.1, ringW * 3]); ctx.lineCap = 'round'; }
                 ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
 
-                const detX = PAD + (parseFloat(L.detailsText.marginLeft) || 0) * S, labW = parseInt(L.detailsText.labelWidth) * S;
-                const valX = detX + labW, valMaxW = wrapX - 24 - valX;
-                const colTop = blockY + (blockH - colH) / 2;
+                const detX = PAD + px(L.detailsText, 'marginLeft') * S;
+                const detRight = px(L.detailsText, 'marginRight') * S;
+                const labW = (parseFloat(L.detailsText.labelWidth) || 80) * S;
+                const valX = detX + labW, valMaxW = Math.max(10, wrapX - 24 - detRight - valX);
+                const colTop = blockY + (blockH - colH) / 2 + px(L.detailsText, 'marginTop') * S - px(L.detailsText, 'marginBottom') * S;
                 let ry = colTop + logoH;
-                rows.forEach(r => {
-                    const style = r[2] || L.detailsText;
-                    const fs = Math.max(1, parseFloat(style.fontSize) || detailsFontSize);
+                rows.forEach((r, i) => {
+                    const m = rowMetrics[i], style = m.style, fs = m.fs;
                     const fw = style.fontWeight || detailsFontWeight;
+                    const rowX = detX + (style === L.detailsText ? 0 : px(style, 'marginLeft') * S);
+                    const rowRight = style === L.detailsText ? detRight : px(style, 'marginRight') * S;
+                    const rowValueX = rowX + labW;
+                    const rowValueMaxW = Math.max(10, wrapX - 24 - rowRight - rowValueX);
+                    ry += m.top;
                     ctx.textAlign = 'left'; ctx.font = `${fw} ${fs * S}px Inter, sans-serif`;
-                    ctx.fillStyle = style.labelColor || L.detailsText.labelColor; ctx.fillText(r[0], detX, ry);
-                    ctx.fillStyle = style.color || L.detailsText.color; ctx.fillText(truncateToWidth(ctx, r[1], valMaxW), valX, ry);
-                    ry += fs * S * 1.5 + rowGap;
+                    ctx.fillStyle = style.labelColor || L.detailsText.labelColor; ctx.fillText(r[0], rowX, ry);
+                    ctx.fillStyle = style.color || L.detailsText.color; ctx.fillText(truncateToWidth(ctx, r[1], rowValueMaxW), rowValueX, ry);
+                    ry += m.height + m.bottom + rowGap;
                 });
             } else {
                 const PADB = 24 * S;
                 const qrW = Math.max(1, parseFloat(L.qrCode.width) || 180) * S;
                 const qrH = Math.max(1, parseFloat(L.qrCode.height) || 180) * S;
-                const qrX = W - PADB - qrW - (parseFloat(L.qrCode.marginRight) || 0) * S;
+                const qrX = W - PADB - qrW - px(L.qrCode, 'marginRight') * S + px(L.qrCode, 'marginLeft') * S;
                 const qrSize = qrW;
-                const emX = PADB, emMaxW = qrX - emX - 32;
+                const emX = PADB + px(L.emergencyText, 'marginLeft') * S;
+                const emMaxW = Math.max(10, qrX - emX - 32 - px(L.emergencyText, 'marginRight') * S);
                 const groups = [
                     ['Emergency Name :', student.emerName || 'N/A'],
                     ['Phone :', student.emerPhone || 'N/A']
                 ];
                 const labH = emergencyLabelFontSize * S * 1.2, valH = emergencyFontSize * S * 1.5, grpGap = 12 * S;
                 const blockH = groups.length * (labH + 4 + valH) + (groups.length - 1) * grpGap;
-                let gy = (H - blockH) / 2;
+                let gy = (H - blockH) / 2 + px(L.emergencyText, 'marginTop') * S - px(L.emergencyText, 'marginBottom') * S;
                 groups.forEach(g => {
                     ctx.textAlign = 'left'; ctx.font = `${emergencyFontWeight} ${emergencyLabelFontSize * S}px Inter, sans-serif`;
                     ctx.letterSpacing = '1px';
@@ -1919,7 +1936,7 @@
                     gy += valH + grpGap;
                 });
                 const qrImg = await svgToImg(qrSvgEl);
-                const qy = (H - qrH) / 2 + (parseFloat(L.qrCode.marginTop) || 0) * S;
+                const qy = (H - qrH) / 2 + px(L.qrCode, 'marginTop') * S - px(L.qrCode, 'marginBottom') * S;
                 if (qrImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(qrImg, qrX, qy, qrW, qrH); }
                 // The QR SVG already contains 3.png with transparent background and a cleared center gap.
                 if (!ID_LOGO_IMG) {
@@ -1973,17 +1990,19 @@
         async function downloadIDCards() {
             const student = students.find(s => s.id === currentStudentId);
             if (!student) return;
+            // Freeze the latest PNG settings for this download so both sides use the same values.
+            const downloadLayout = JSON.parse(JSON.stringify(ID_LAYOUT));
             const btn = document.getElementById('download-id-btn');
             btn.disabled = true;
             try {
                 btn.innerText = 'Generating Front...';
-                const front = await composeIDFace(student, 'front', null);
+                const front = await composeIDFace(student, 'front', null, downloadLayout);
                 triggerPngDownload(front, `Student_ID_Front_${student.id}.png`);
                 await new Promise(r => setTimeout(r, 700));
                 btn.innerText = 'Generating Back...';
                 // Download QR is generated from the independent download ID_LAYOUT.
-                const qrSvg = await buildQrSvgForLayout(student, ID_LAYOUT);
-                const back = await composeIDFace(student, 'back', qrSvg);
+                const qrSvg = await buildQrSvgForLayout(student, downloadLayout);
+                const back = await composeIDFace(student, 'back', qrSvg, downloadLayout);
                 triggerPngDownload(back, `Student_ID_Back_${student.id}.png`);
             } catch (err) {
                 console.error("Download Error:", err);
