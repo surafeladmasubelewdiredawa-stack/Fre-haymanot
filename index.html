@@ -350,6 +350,7 @@
                 <div class="mt-4"><label class="block text-sm font-medium text-gray-300 mb-1">Class</label>
                     <div class="relative"><input type="text" id="inp-class" readonly autocomplete="off" placeholder="" onclick="toggleClassPicker(event)" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100 cursor-pointer">
                     <div id="class-picker" class="hidden absolute z-50 left-0 right-0 top-full mt-2 p-2 rounded-xl border border-gray-600 bg-gray-900 shadow-2xl grid grid-cols-4 gap-2"><button type="button" onclick="chooseClass(1,event)" class="class-choice">1</button><button type="button" onclick="chooseClass(2,event)" class="class-choice">2</button><button type="button" onclick="chooseClass(3,event)" class="class-choice">3</button><button type="button" onclick="chooseClass(4,event)" class="class-choice">4</button><button type="button" onclick="chooseClass(5,event)" class="class-choice">5</button><button type="button" onclick="chooseClass(6,event)" class="class-choice">6</button><button type="button" onclick="chooseClass(7,event)" class="class-choice">7</button><button type="button" onclick="chooseClass(8,event)" class="class-choice">8</button></div></div></div>
+                <div class="mt-3"><label class="block text-sm font-medium text-gray-300 mb-2">Attendance Group (Optional)</label><div id="attendance-group-picker" class="grid grid-cols-3 gap-2"><button type="button" data-group="ታዳጊ" onclick="chooseAttendanceGroup('ታዳጊ',event)" class="class-choice">ታዳጊ</button><button type="button" data-group="ማእከላዊያን" onclick="chooseAttendanceGroup('ማእከላዊያን',event)" class="class-choice">ማእከላዊያን</button><button type="button" data-group="የወጣቶች" onclick="chooseAttendanceGroup('የወጣቶች',event)" class="class-choice">የወጣቶች</button></div><p class="text-xs text-gray-500 mt-1">Choose a group to also include this student in that Attendance table.</p></div>
                 <div class="flex gap-3 mt-6">
                     <button onclick="goToStep(1)" class="w-1/3 bg-gray-700/60 backdrop-blur-sm text-white font-semibold py-4 rounded-xl border border-gray-600 shadow-sm active:bg-gray-600 transition-all">Back</button>
                     <button type="button" onclick="finishRegistration()" class="w-2/3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold py-4 rounded-xl active:scale-[0.98] shadow-lg shadow-indigo-500/30 transition-all">Finish</button>
@@ -691,6 +692,7 @@
             } catch (e) {}
         }
         let base64Image = null;
+        let selectedAttendanceGroup = '';
         let currentStudentId = null;
         const views = document.querySelectorAll('.app-view');
         const navBtns = { 'class': document.getElementById('nav-class'), 'attendance': document.getElementById('nav-attendance'), 'new': document.getElementById('nav-new') };
@@ -722,7 +724,7 @@
             }); 
             if (tabName === 'class') showView('class-root'); 
             if (tabName === 'attendance') { backToAttendanceModes(); showView('attendance-root'); } 
-            if (tabName === 'new') { showView('new-root'); goToStep(1); } 
+            if (tabName === 'new') { if (!editingStudentId) restoreAttendanceGroupSelection(''); showView('new-root'); goToStep(1); } 
         }
         function showView(viewId) { views.forEach(v => v.classList.add('hidden')); const target = document.getElementById('view-' + viewId); if(target) { target.classList.remove('hidden'); target.classList.add('fade-in'); document.getElementById('main-container').scrollTop = 0; } }
         function generateClassButtons() {
@@ -1032,7 +1034,7 @@
             currentClass = classNum;
             attendanceMode = editMode ? 'mark' : 'attendance';
             document.getElementById('attendance-list-title').innerText =
-                `Class ${classNum} ${editMode ? 'Mark' : 'Attendance'}`;
+                `${attendanceBucketLabel(classNum)} ${editMode ? 'Mark' : 'Attendance'}`;
             const tableBody = document.getElementById('attendance-table-body');
             if (tableBody) {
                 tableBody.dataset.activeClass = String(classNum);
@@ -1385,6 +1387,7 @@
             document.getElementById('inp-emer-name').value = student.emerName || '';
             document.getElementById('inp-emer-phone').value = student.emerPhone || '';
             document.getElementById('inp-class').value = student.className || '';
+            restoreAttendanceGroupSelection(student.attendanceGroup || '');
             base64Image = student.pic || null;
             const previewBox = document.getElementById('img-preview-box');
             if (student.pic) {
@@ -1435,6 +1438,21 @@
             const picker = document.getElementById('class-picker');
             if (picker) picker.classList.add('hidden');
         }
+        const ATTENDANCE_GROUP_CLASS = { 'የወጣቶች': 9, 'ማእከላዊያን': 10, 'ታዳጊ': 11 };
+        function attendanceGroupClassNumber(group) { return Number(ATTENDANCE_GROUP_CLASS[String(group || '').trim()] || 0); }
+        function attendanceBucketForStudent(student) { return attendanceGroupClassNumber(student && student.attendanceGroup) || Number(getCleanClassNumber(student && student.className) || 0); }
+        function attendanceBucketLabel(classNum) { const n = Number(classNum); return n === 9 ? 'የወጣቶች' : n === 10 ? 'ማእከላዊያን' : n === 11 ? 'ታዳጊ' : `Class ${n}`; }
+        function chooseAttendanceGroup(group, e) {
+            if (e) e.stopPropagation();
+            selectedAttendanceGroup = Object.prototype.hasOwnProperty.call(ATTENDANCE_GROUP_CLASS, group) ? group : '';
+            document.querySelectorAll('#attendance-group-picker [data-group]').forEach(btn => {
+                const active = btn.dataset.group === selectedAttendanceGroup;
+                btn.style.background = active ? '#4f46e5' : '#1f2937';
+                btn.style.borderColor = active ? '#a5b4fc' : '#4b5563';
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+        function restoreAttendanceGroupSelection(group) { selectedAttendanceGroup = group || ''; chooseAttendanceGroup(selectedAttendanceGroup); }
         document.addEventListener('click', () => {
             const picker = document.getElementById('class-picker');
             if (picker) picker.classList.add('hidden');
@@ -1498,6 +1516,7 @@
                 emerName: valueOf('inp-emer-name'),
                 emerPhone: valueOf('inp-emer-phone'),
                 className: cClass,
+                attendanceGroup: selectedAttendanceGroup,
                 pic: base64Image
             };
 
@@ -1662,9 +1681,11 @@
             if (!st) { notify('Student not found!'); return 1000; }
             const sess = currentClass != null ? scanSessions[currentClass] : null;
             if (!sess) { notify('No active scan session'); return 1000; }
-            const sCls = getCleanClassNumber(st.className);
-            if (String(sCls) !== String(sess.classNum)) {
-                notify(`${st.firstName} is in Class ${sCls}, not Class ${sess.classNum}`);
+            const actualClass = Number(getCleanClassNumber(st.className));
+            const groupClass = attendanceGroupClassNumber(st.attendanceGroup);
+            const matchesSession = Number(sess.classNum) >= 9 && Number(sess.classNum) <= 11 ? groupClass === Number(sess.classNum) : actualClass === Number(sess.classNum);
+            if (!matchesSession) {
+                notify(`${st.firstName} is not in ${attendanceBucketLabel(sess.classNum)}`);
                 return 1200;
             }
             const d = getAttendanceData(); // QR scanner records Attendance separately from manual Marks
@@ -2094,13 +2115,13 @@
             if (cameraModal.classList.contains('active')) showCamToast(msg); else showToastApp(msg);
         }
         function classStudentsOf(n) {
-            const wantedText = getCleanClassNumber(n);
-            const wanted = Number(wantedText);
-            if (!wantedText || !Number.isInteger(wanted) || wanted < 1) return [];
-            return students.filter(s => {
-                const classText = getCleanClassNumber(s.className);
-                return classText !== '' && Number(classText) === wanted;
-            });
+            const wanted = Number(getCleanClassNumber(n));
+            if (!Number.isInteger(wanted) || wanted < 1) return [];
+            if (wanted >= 9 && wanted <= 11) {
+                const groupName = Object.keys(ATTENDANCE_GROUP_CLASS).find(name => ATTENDANCE_GROUP_CLASS[name] === wanted);
+                return students.filter(s => String(s.attendanceGroup || '') === groupName);
+            }
+            return students.filter(s => Number(getCleanClassNumber(s.className)) === wanted);
         }
         function maxMarkOfClass(n, mode = getActiveAttendanceMode()) {
             const d = getDataForMode(mode); let mx = 0;
@@ -2286,7 +2307,7 @@
         function updateRowTotalsUI(row) {
             let t = 0; for (let i = 3; i <= 28; i++) t += parseInt(row.cells[i].dataset.value || '0') || 0;
             const st = students.find(x => x.id === row.dataset.sid);
-            const cls = st ? getCleanClassNumber(st.className) : currentClass;
+            const cls = currentClass;
             const mx = Math.max(maxMarkOfClass(cls, getActiveAttendanceMode()), 1);
             row.cells[29].textContent = t; row.cells[29].style.color = '#a5b4fc';
             row.cells[30].textContent = ((t / (mx * 50)) * 100).toFixed(1); row.cells[30].style.color = '#a5b4fc';
@@ -2544,7 +2565,7 @@
         // Roster-only mirrors: send essential student identity fields to the
         // Mezmur and Education attendance apps. Attendance, marks and history
         // are NEVER copied from this app to either project.
-        const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex'];
+        const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex', 'attendanceGroup'];
         function getClass1to8Roster() {
             return (Array.isArray(students) ? students : [])
                 .filter(s => {
