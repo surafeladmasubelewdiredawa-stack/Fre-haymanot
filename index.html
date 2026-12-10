@@ -266,7 +266,7 @@
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 </button>
                 <h2 id="attendance-list-title" class="text-lg font-bold text-white ml-2 tracking-tight">Attendance</h2>
-                <div id="att-countdown" class="att-countdown"><span id="att-countdown-num">0:15</span><span class="att-countdown-min">min</span></div>
+                <div id="att-countdown" class="att-countdown"><span id="att-countdown-num">1:00</span><span class="att-countdown-min">left</span></div>
             </div>
             <div class="att-toolbar">
                 <div class="fri-btn-col" id="att-scan-col">
@@ -292,6 +292,15 @@
                 <div class="fri-btn-col hidden" id="updated-attendance-col">
                     <button class="fri-btn" onclick="openUpdatedRecords('attendance')"><i class="fa-solid fa-user-check"></i></button>
                     <span class="fri-btn-label">Updated Attendance</span>
+                </div>
+                <div class="fri-btn-col" id="att-time-change-col" style="position:relative">
+                    <button class="fri-btn small" type="button" onclick="toggleAttendanceTimePopup(event)" aria-label="Change attendance time"><i class="fa-solid fa-stopwatch"></i></button>
+                    <span class="fri-btn-label">Time</span>
+                    <div id="att-time-popup" class="hidden" style="position:absolute;right:0;top:58px;z-index:180;min-width:145px;padding:9px;background:#111827;border:1px solid #475569;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.45)">
+                        <div class="text-xs text-gray-300 font-bold mb-2" id="att-time-popup-title">Class time</div>
+                        <button type="button" onclick="setAttendanceClassDuration(3600)" class="w-full text-left text-sm text-white px-3 py-2 rounded-lg hover:bg-indigo-600">1 hour</button>
+                        <button type="button" onclick="setAttendanceClassDuration(7200)" class="w-full text-left text-sm text-white px-3 py-2 rounded-lg hover:bg-indigo-600">2 hours</button>
+                    </div>
                 </div>
             </div>
             <p id="attendance-mark-hint" class="hidden"></p>
@@ -362,7 +371,7 @@
     <div id="camera-modal">
         <video id="camera-feed" autoplay playsinline muted></video>
         <canvas id="camera-canvas" style="display:none"></canvas>
-        <div id="cam-countdown"><span id="cam-countdown-num">0:15</span></div>
+        <div id="cam-countdown"><span id="cam-countdown-num">1:00</span></div>
         <button class="cam-close-btn" onclick="closeCam()"><i class="fa-solid fa-xmark"></i></button>
         <div style="position:absolute;bottom:20px;left:0;right:0;display:flex;justify-content:center;gap:40px;z-index:10;">
             <button class="cam-action-btn" onclick="document.getElementById('qr-hidden-input').click()" title="Upload QR Image"><i class="fa-solid fa-paperclip"></i></button>
@@ -513,11 +522,11 @@
 
         const ID_LAYOUT = {
             churchName: { fontSize: "13px", fontWeight: "800", color: "#1e3a8a", marginTop: "-5px", marginBottom: "4px", marginLeft: "0px", marginRight: "0px" },
-            classNameText: { fontSize: "14px", fontWeight: "700", color: "#4f46e5", marginTop: "10px", marginBottom: "10px", marginLeft: "0px", marginRight: "20px" },
+            classNameText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             detailsText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
-            profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", ringGap: "4px", marginTop: "35px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
+            profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", borderWidth: "3", borderColor: "#EdB200", borderStyle: "dotted", ringGap: "4px", marginTop: "35px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             logoAboveName: { size: 28, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
-            qrLogo: { size: 40, dx: 0, dy: 0 },
+            qrLogo: { size: 40, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
             qrCode: { width: 180, height: 180, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
             emergencyText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelFontSize: "10px", marginTop: "0px", marginBottom: "0px", marginLeft: "-10px", marginRight: "0px" }
         };
@@ -530,11 +539,11 @@
         // Edit this object to change the page/preview only. It does NOT affect PNG downloads.
         const ID_LAYOUT_preview = {
             churchName: { fontSize: "13px", fontWeight: "800", color: "#1e3a8a", marginTop: "0px", marginBottom: "4px", marginLeft: "0px", marginRight: "0px" },
-            classNameText: { fontSize: "14px", fontWeight: "700", color: "#4f46e5", marginTop: "10px", marginBottom: "10px", marginLeft: "0px", marginRight: "20px" },
+            classNameText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "1px", marginBottom: "0px", marginLeft: "-15px", marginRight: "0px" },
             detailsText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "1px", marginBottom: "0px", marginLeft: "-15px", marginRight: "0px" },
-            profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", ringGap: "4px", marginTop: "-45px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
+            profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", borderWidth: "3", borderColor: "#EdB200", borderStyle: "dotted", ringGap: "4px", marginTop: "-45px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             logoAboveName: { size: 28, dx: 0, dy: 0, left: 8, right: 0, up: 0, down: 0 },
-            qrLogo: { size: 40, dx: 0, dy: 0 },
+            qrLogo: { size: 40, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
             qrCode: { width: 180, height: 180, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
             emergencyText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelFontSize: "10px", marginTop: "0px", marginBottom: "0px", marginLeft: "-10px", marginRight: "0px" }
         };
@@ -567,6 +576,15 @@
 
         // ---- Shared ID card HTML builders (page = enlarged ID_LAYOUT_preview, preview = compact ID_LAYOUT_preview) ----
         function idQRData(student) { return `ID: ${student.id}\nName: ${student.firstName} ${student.lastName}\nClass: ${student.className}\nPhone: ${student.phone || 'N/A'}`; }
+        function applyQrLogoOffset(svg, logoPos) {
+            if (!svg || !logoPos) return;
+            const logo = svg.querySelector('image');
+            if (!logo) return;
+            const dx = Number(logoPos.dx) || 0, dy = Number(logoPos.dy) || 0;
+            if (dx || dy) logo.setAttribute('transform', `translate(${dx} ${dy})`);
+            else logo.removeAttribute('transform');
+        }
+
         function renderQrInto(containerEl, student, size, layout = ID_LAYOUT) {
             if (!containerEl) return;
             const q = layout.qrCode;
@@ -588,11 +606,11 @@
             qr.append(containerEl);
             const svg = containerEl.querySelector('svg');
             ensureQrViewBox(svg);
-            if (svg) { svg.style.position = 'relative'; svg.style.zIndex = '1'; }
+            if (svg) { svg.style.position = 'relative'; svg.style.zIndex = '1'; applyQrLogoOffset(svg, LP); }
             requestAnimationFrame(() => {
                 const liveSvg = containerEl.querySelector('svg');
                 ensureQrViewBox(liveSvg);
-                if (liveSvg) { liveSvg.style.position = 'relative'; liveSvg.style.zIndex = '1'; }
+                if (liveSvg) { liveSvg.style.position = 'relative'; liveSvg.style.zIndex = '1'; applyQrLogoOffset(liveSvg, LP); }
             });
         }
         // ID template background images: FRONT uses 1.png, BACK uses 2.png (no other names).
@@ -621,9 +639,9 @@
             const P = L.profilePic;
             // Circular photo wrapped in a dotted yellow ring ("yellow line dot circle"),
             // ring separated from the photo by ringGap. Reads style/color from P.border.
-            const bstyle = (String(P.border).match(/dotted|dashed|solid/) || ['dotted'])[0];
-            const bcolor = (String(P.border).match(/#[0-9a-fA-F]{3,8}/) || ['#facc15'])[0];
-            const bw = Math.max(1.5, (parseFloat(P.border) || 3) * K);
+            const bstyle = P.borderStyle || (String(P.border).match(/dotted|dashed|solid/) || ['dotted'])[0];
+            const bcolor = P.borderColor || (String(P.border).match(/#[0-9a-fA-F]{3,8}/) || ['#facc15'])[0];
+            const bw = Math.max(1, (parseFloat(P.borderWidth ?? P.border) || 3) * K);
             const ringGap = Math.max(2, (parseFloat(P.ringGap) || 4) * K);
             const D = Math.round((parseFloat(P.width) || 96) * K);
             const DH = Math.round((parseFloat(P.height) || parseFloat(P.width) || 96) * K);
@@ -891,81 +909,64 @@
                 { id: 'id-preview-layout-fields', layout: ID_LAYOUT_preview, kind: 'preview' },
                 { id: 'id-download-layout-fields', layout: ID_LAYOUT, kind: 'download' }
             ];
-
             configs.forEach(cfg => {
                 const host = document.getElementById(cfg.id);
                 if (!host) return;
-
                 const fields = [];
-                // Keep position controls only for every layout section.
-                // Left/Right map to marginLeft/marginRight; Up/Down map to
-                // marginTop/marginBottom. Text size, colors, fonts, dimensions,
-                // QR styling, and all other controls are hidden from both panels.
-                const positionProps = [
-                    ['left', 'Left'],
-                    ['right', 'Right'],
-                    ['up', 'Up'],
-                    ['down', 'Down'],
-                    ['marginLeft', 'Left'],
-                    ['marginRight', 'Right'],
-                    ['marginTop', 'Up'],
-                    ['marginBottom', 'Down']
-                ];
-
+                // Keep the existing four-way position controls and expose only the
+                // requested logo, QR, profile size and profile-border properties.
                 Object.keys(cfg.layout).forEach(section => {
                     const values = cfg.layout[section];
                     if (!values || typeof values !== 'object') return;
-                    positionProps.forEach(([prop, label]) => {
-                        const value = values[prop];
-                        if (value === undefined || value === null) return;
-                        fields.push({ section, prop, value, label });
+                    ['marginLeft','marginRight','marginTop','marginBottom'].forEach(prop => {
+                        if (values[prop] !== undefined) fields.push({section, prop, value:values[prop]});
                     });
                 });
-
+                const extras = {
+                    logoAboveName: ['size','left','right','up','down'],
+                    qrLogo: ['size','left','right','up','down'],
+                    qrCode: ['width','height'],
+                    profilePic: ['width','height','borderWidth','borderColor','borderStyle']
+                };
+                Object.entries(extras).forEach(([section, props]) => props.forEach(prop => {
+                    const values = cfg.layout[section];
+                    if (values && values[prop] !== undefined) fields.push({section, prop, value:values[prop]});
+                }));
                 host.innerHTML = fields.map((f, index) => {
-                    const path = `${f.section}.${f.prop}`;
-                    const label = path.replace(/([A-Z])/g, ' $1');
-                    return `<div class="id-layout-field"><label for="${cfg.kind}-layout-${index}">${escapeHTML(label)}</label><input id="${cfg.kind}-layout-${index}" data-section="${escapeHTML(f.section)}" data-prop="${escapeHTML(f.prop)}" value="${escapeHTML(String(f.value))}" type="text" autocomplete="off" inputmode="decimal"></div>`;
+                    const label = `${f.section} ${f.prop}`.replace(/([A-Z])/g, ' $1');
+                    const isColor = /Color$/.test(f.prop);
+                    const isStyle = f.prop === 'borderStyle';
+                    const inputType = isColor ? 'text' : 'text';
+                    return `<div class="id-layout-field"><label for="${cfg.kind}-layout-${index}">${escapeHTML(label)}</label><input id="${cfg.kind}-layout-${index}" data-section="${escapeHTML(f.section)}" data-prop="${escapeHTML(f.prop)}" value="${escapeHTML(String(f.value))}" type="${inputType}" autocomplete="off" inputmode="${isColor || isStyle ? 'text' : 'decimal'}"></div>`;
                 }).join('');
-
                 host.querySelectorAll('input[data-section]').forEach(input => {
                     const applyValue = (finalize = false) => {
-                        const section = input.dataset.section;
-                        const prop = input.dataset.prop;
-                        const oldValue = cfg.layout[section][prop];
-                        const raw = input.value.trim();
-
-                        // Keep the previous valid value while the user temporarily clears a field.
-                        if (raw === '') return;
-
+                        const section = input.dataset.section, prop = input.dataset.prop;
+                        const oldValue = cfg.layout[section][prop], raw = input.value.trim();
+                        if (!raw) return;
                         let value = raw;
                         if (typeof oldValue === 'number') {
-                            const parsed = Number(raw);
-                            if (!Number.isFinite(parsed)) return;
-                            value = parsed;
-                        } else if (typeof oldValue === 'string') {
+                            const parsed = Number(raw); if (!Number.isFinite(parsed)) return; value = parsed;
+                        } else if (typeof oldValue === 'string' && !/Color$/.test(prop) && prop !== 'borderStyle') {
                             const oldMatch = oldValue.match(/^\s*(-?\d+(?:\.\d+)?)(px|%|rem|pt|em|vh|vw)?\s*$/i);
                             const newMatch = raw.match(/^\s*(-?\d+(?:\.\d+)?)(px|%|rem|pt|em|vh|vw)?\s*$/i);
-                            if (newMatch) {
-                                const unit = newMatch[2] || (oldMatch ? oldMatch[2] : '');
-                                value = newMatch[1] + unit;
-                            }
+                            if (newMatch) value = newMatch[1] + (newMatch[2] || (oldMatch ? oldMatch[2] : ''));
+                            else if (prop === 'borderStyle' && ['solid','dashed','dotted'].includes(raw.toLowerCase())) value = raw.toLowerCase();
+                            else if (/Color$/.test(prop) && /^#[0-9a-f]{3,8}$/i.test(raw)) value = raw;
+                            else if (/Color$/.test(prop)) return;
                         }
-
                         cfg.layout[section][prop] = value;
-
+                        // Keep legacy composite border string synchronized for old render paths.
+                        if (section === 'profilePic' && ['borderWidth','borderColor','borderStyle'].includes(prop)) {
+                            const P = cfg.layout.profilePic;
+                            P.border = `${P.borderWidth || 3}px ${P.borderStyle || 'dotted'} ${P.borderColor || '#EdB200'}`;
+                        }
                         if (cfg.kind === 'preview') {
                             ID_PAGE_LAYOUT = scaleIDLayout(ID_LAYOUT_preview, ID_PAGE_K);
                             refreshIDLayoutImmediately(ID_LAYOUT_preview, 'preview');
-                        } else {
-                            refreshIDLayoutImmediately(ID_LAYOUT, 'download');
                         }
-
-                        // Normalize only when editing is committed; never rebuild the input
-                        // while typing, so focus and cursor position remain stable.
                         if (finalize) input.value = String(value);
                     };
-
                     input.addEventListener('input', () => applyValue(false));
                     input.addEventListener('change', () => applyValue(true));
                     input.addEventListener('blur', () => applyValue(true));
@@ -1695,13 +1696,14 @@
                 notify(`Duplicate! ${st.firstName} already marked M${sess.mark}`);
                 return 1000;
             }
-            const firstScan = !sess.end;
-            const rem = firstScan ? SCAN_WINDOW_SEC : (sess.end - Date.now()) / 1000;
-            const score = rem >= 10 ? 5 : 3;
+            const duration = Number(sess.duration) || getClassDuration(sess.classNum);
+            const rem = Math.max(0, (sess.end - Date.now()) / 1000);
+            let score = 1;
+            if (duration === 3600) score = rem >= 2400 ? 5 : (rem >= 1200 ? 3 : 1);
+            else score = rem >= 5400 ? 5 : (rem >= 3600 ? 3 : 1);
             d[st.id][idx] = String(score);
             saveAttendanceData(d);
             sess.scanned[st.id] = 1;
-            if (firstScan) { sess.end = Date.now() + SCAN_WINDOW_SEC * 1000; startCountdownUI(sess); } // countdown starts on first success
             persistSession();
             if ('vibrate' in navigator) navigator.vibrate(300);
             updateMarkCellUI(st.id, sess.mark, String(score), null, 'attendance');
@@ -1983,6 +1985,7 @@
                 qr.append(holder);
                 await new Promise(resolve => setTimeout(resolve, 250));
                 const svg = holder.querySelector('svg');
+                if (svg) applyQrLogoOffset(svg, LP);
                 return svg ? svg.cloneNode(true) : null;
             } finally { holder.remove(); }
         }
@@ -2109,7 +2112,35 @@
         // ============================================================
         //        FRIDAY-STYLE SCAN SESSION, COUNTDOWN & SCORING
         // ============================================================
-        const SCAN_WINDOW_SEC = 15; // scan session length (seconds)
+        const DEFAULT_CLASS_DURATION_SEC = 3600;
+        let classScanDurations = (() => { try { return JSON.parse(localStorage.getItem('churchAttClassDurations') || '{}') || {}; } catch(e) { return {}; } })();
+        function getClassDuration(classNum) { return Number(classScanDurations[String(classNum)]) === 7200 ? 7200 : 3600; }
+        function toggleAttendanceTimePopup(event) {
+            if (event) event.stopPropagation();
+            if (currentClass == null) { showToastApp('Select a class first'); return; }
+            const popup = document.getElementById('att-time-popup');
+            const title = document.getElementById('att-time-popup-title');
+            if (title) title.textContent = `${attendanceBucketLabel(currentClass)} · ${getClassDuration(currentClass) / 3600} hour`;
+            if (popup) popup.classList.toggle('hidden');
+        }
+        function setAttendanceClassDuration(seconds) {
+            if (currentClass == null) return;
+            const duration = Number(seconds) === 7200 ? 7200 : 3600;
+            classScanDurations[String(currentClass)] = duration;
+            try { localStorage.setItem('churchAttClassDurations', JSON.stringify(classScanDurations)); } catch(e) {}
+            const active = scanSessions[currentClass];
+            if (active) {
+                if (active.timer) clearInterval(active.timer);
+                active.duration = duration;
+                active.startedAt = Date.now();
+                active.end = active.startedAt + duration * 1000;
+                startCountdownUI(active);
+                persistSession();
+            }
+            const popup = document.getElementById('att-time-popup');
+            if (popup) popup.classList.add('hidden');
+            showToastApp(`${attendanceBucketLabel(currentClass)} timer set to ${duration / 3600} hour${duration === 7200 ? 's' : ''}`);
+        }
         const MARK_COLORS = { '5': '#00ff9d', '3': '#2196F3', '2': '#FFEB3B', '1': '#34d399', '0': '#ff4d4d' };
         let currentClass = null;
         // Per-class scan sessions: every class scans INDEPENDENTLY at the same time.
@@ -2164,14 +2195,18 @@
             }
             return 27;
         }
-        function fmtCountdown(sec) { return `0:${String(Math.max(0, sec)).padStart(2, '0')}`; }
+        function fmtCountdown(sec) {
+            const total = Math.max(0, Math.ceil(sec));
+            const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), seconds = total % 60;
+            return hours > 0 ? `${hours}:${String(minutes).padStart(2,'0')}` : `${minutes}:${String(seconds).padStart(2,'0')}`;
+        }
 
         // ---- Session persistence (survives page reload) — ALL classes at once ----
         function persistSession() {
             const out = {};
             Object.keys(scanSessions).forEach(cn => {
                 const s = scanSessions[cn];
-                out[cn] = { classNum: s.classNum, mark: s.mark, end: s.end, scanned: Object.keys(s.scanned) };
+                out[cn] = { classNum: s.classNum, mark: s.mark, end: s.end, startedAt: s.startedAt || null, duration: s.duration || getClassDuration(s.classNum), scanned: Object.keys(s.scanned) };
             });
             try {
                 if (Object.keys(out).length) localStorage.setItem('churchAttSessions', JSON.stringify(out));
@@ -2225,9 +2260,12 @@
             if (!classStudentsOf(classNum).length) { showToastApp('No students in this class'); return false; }
             const mark = nextIncompleteMarkOfClass(classNum);
             if (mark > 26) { showToastApp('All 26 marks are filled for this class'); return false; }
-            // Countdown does NOT start here — it starts on the first successful scan
-            scanSessions[classNum] = { classNum, mark, end: null, scanned: {}, timer: null };
+            // Each class timer starts immediately and is independent of every other class.
+            const duration = getClassDuration(classNum);
+            const startedAt = Date.now();
+            scanSessions[classNum] = { classNum, mark, duration, startedAt, end: startedAt + duration * 1000, scanned: {}, timer: null };
             persistSession();
+            startCountdownUI(scanSessions[classNum]);
             updateScanBtnUI();
             return true;
         }
@@ -2282,13 +2320,10 @@
                 const resumeMark = nextIncompleteMarkOfClass(st.classNum);
                 if (resumeMark > 26) { return; }
                 st.mark = resumeMark;
-                if (st.end === null || st.end === undefined) {
-                    // waiting session (no successful scan yet) — restore without countdown
-                    const s = { classNum: st.classNum, mark: st.mark, end: null, scanned: {}, timer: null };
-                    (st.scanned || []).forEach(id => s.scanned[id] = 1);
-                    scanSessions[cn] = s;
-                } else if (st.end > Date.now()) {
-                    const s = { classNum: st.classNum, mark: st.mark, end: st.end, scanned: {}, timer: null };
+                const duration = Number(st.duration) === 7200 ? 7200 : getClassDuration(st.classNum);
+                const end = (st.end === null || st.end === undefined) ? Date.now() + duration * 1000 : st.end;
+                if (end > Date.now()) {
+                    const s = { classNum: st.classNum, mark: st.mark, duration, startedAt: st.startedAt || (end - duration * 1000), end, scanned: {}, timer: null };
                     (st.scanned || []).forEach(id => s.scanned[id] = 1);
                     scanSessions[cn] = s;
                     startCountdownUI(s);
