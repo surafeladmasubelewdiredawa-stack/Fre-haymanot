@@ -45,12 +45,12 @@
         @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
         /* ===== Friday-style Attendance Toolbar ===== */
-        .att-toolbar{display:flex;align-items:flex-start;justify-content:space-between;margin:4px 0 10px;padding:0 4px}
-        .fri-btn{width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;border:none;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;box-shadow:0 4px 12px rgba(79,70,229,.45);transition:all .2s;flex-shrink:0}
+        .att-toolbar{display:flex;align-items:flex-start;justify-content:space-around;gap:2px;width:100%;margin:4px 0 10px;padding:0 2px;box-sizing:border-box}
+        .fri-btn{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;border:none;display:flex;align-items:center;justify-content:center;font-size:19px;cursor:pointer;box-shadow:0 4px 12px rgba(79,70,229,.45);transition:all .2s;flex-shrink:0}
         .fri-btn:active{transform:scale(.92)}
         .fri-btn.running{background:#b71c1c;color:#fff;box-shadow:0 0 15px rgba(183,28,28,.6)}
-        .fri-btn.small{width:48px;height:48px;font-size:17px}
-        .fri-btn-col{display:flex;flex-direction:column;align-items:center;gap:5px}
+        .fri-btn.small{width:48px;height:48px;font-size:16px}
+        .fri-btn-col{display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;gap:5px}
         .fri-btn-label{font-size:.65rem;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
         .att-countdown{display:none;align-items:center;gap:5px;font-size:20px;font-weight:800;color:#a5b4fc;margin:0 0 0 auto;background:rgba(79,70,229,.18);border:1px solid rgba(129,140,248,.35);padding:4px 12px;border-radius:999px;text-shadow:0 2px 10px rgba(0,0,0,.5)}
         .att-countdown.active{display:flex}
@@ -290,8 +290,8 @@
                     <span class="fri-btn-label">Updated Mark</span>
                 </div>
                 <div class="fri-btn-col hidden" id="updated-attendance-col">
-                    <button class="fri-btn" onclick="openUpdatedRecords('attendance')"><i class="fa-solid fa-user-check"></i></button>
-                    <span class="fri-btn-label">Updated Attendance</span>
+                    <button class="fri-btn" onclick="openUpdatedRecords('attendance')" aria-label="Updated Attendance"><i class="fa-solid fa-user-check"></i></button>
+                    <span class="fri-btn-label">Updated</span>
                 </div>
                 <div class="fri-btn-col" id="att-time-change-col" style="position:relative">
                     <button class="fri-btn small" type="button" onclick="toggleAttendanceTimePopup(event)" aria-label="Change attendance time"><i class="fa-solid fa-stopwatch"></i></button>
@@ -2198,7 +2198,7 @@
         function fmtCountdown(sec) {
             const total = Math.max(0, Math.ceil(sec));
             const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), seconds = total % 60;
-            return hours > 0 ? `${hours}:${String(minutes).padStart(2,'0')}` : `${minutes}:${String(seconds).padStart(2,'0')}`;
+            return hours > 0 ? `${hours}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}` : `${minutes}:${String(seconds).padStart(2,'0')}`;
         }
 
         // ---- Session persistence (survives page reload) — ALL classes at once ----
