@@ -1084,15 +1084,22 @@
                     const mode = tbody.dataset.mode === 'attendance' ? 'attendance' : 'mark';
                     const value = String(cell.dataset.value ?? '');
                     const isPermission = value === '2' && (cell.title || '').startsWith('Permission');
-                    // Permission toggling is available in BOTH Mark and Attendance tables.
-                    // A zero/permission cell toggles 0 <-> Permission (stored as 2).
-                    if (value === '0' || isPermission) {
+                    // Permission is supported in both tables. A zero cell can be
+                    // marked as Permission; an existing Permission opens the update
+                    // dialog so its removal/change is recorded with a reason.
+                    if (value === '0') {
                         event.preventDefault();
                         event.stopImmediatePropagation();
                         togglePermissionCell(cell, mode);
                         return;
                     }
-                    // Only populated non-permission cells open the reason-based update flow.
+                    if (isPermission) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        requestCellUpdate(cell, mode);
+                        return;
+                    }
+                    // Only populated cells open the reason-based update flow.
                     if (value === '') return;
                     event.preventDefault();
                     event.stopImmediatePropagation();
@@ -1152,6 +1159,10 @@
             const next = isPermission ? '0' : '2';
             data[studentId][markIndex] = next;
             if (mode === 'mark') saveMarksData(data); else saveAttendanceData(data);
+            // Keep Permission changes visible in the matching Updated Mark /
+            // Updated Attendance history as well as in the cell itself.
+            const permissionReason = next === '2' ? 'Permission granted' : 'Permission removed';
+            saveCellChangeLog(studentId, markIndex, mode, current, next, permissionReason);
             updateMarkCellUI(studentId, markIndex + 1, next,
                 next === '2' ? `Permission Mark ${markIndex + 1}` : `Absent on Mark ${markIndex + 1}`, mode);
             if ('vibrate' in navigator) navigator.vibrate(60);
@@ -1224,8 +1235,11 @@
             modal.dataset.mi = cell.dataset.markIndex;
             modal.dataset.type = type;
             modal.dataset.old = cell.dataset.value || '';
-            modal.querySelector('#update-reason-title').textContent = type === 'attendance' ? 'Update Attendance' : 'Update Mark';
+            const isPermission = String(cell.dataset.value || '') === '2' && (cell.title || '').startsWith('Permission');
+            modal.querySelector('#update-reason-title').textContent = type === 'attendance' ? (isPermission ? 'Update Attendance Permission' : 'Update Attendance') : (isPermission ? 'Update Mark Permission' : 'Update Mark');
             modal.querySelector('#update-new-value').value = cell.dataset.value || '';
+            const valueLabel = modal.querySelector('label[for="update-new-value"]');
+            if (valueLabel) valueLabel.textContent = type === 'attendance' ? 'New Attendance Value (0–50)' : 'New Mark Number (0–50)';
             modal.querySelector('#update-reason-text').value = '';
             modal.classList.add('active');
             modal.querySelector('#update-new-value').focus();
@@ -1236,7 +1250,7 @@
             modal = document.createElement('div'); modal.id = 'update-reason-modal'; modal.className = 'fri-modal'; modal.style.zIndex = '500';
             modal.innerHTML = `<div class="fri-modal-content">
                 <h3 id="update-reason-title" class="text-lg font-bold mb-3 text-white">Update Mark</h3>
-                <label class="block text-sm text-gray-300 mb-1">New Mark Number (0–50)</label>
+                <label for="update-new-value" class="block text-sm text-gray-300 mb-1">New Mark Number (0–50)</label>
                 <input id="update-new-value" type="number" inputmode="numeric" min="0" max="50" step="1" placeholder="Enter new mark number" style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b;margin-bottom:12px">
                 <label class="block text-sm text-gray-300 mb-1">Reason for update</label>
                 <textarea id="update-reason-text" rows="3" placeholder="Write the reason..." style="width:100%;padding:10px;border-radius:10px;background:#111827;color:white;border:1px solid #64748b"></textarea>
