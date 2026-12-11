@@ -1084,13 +1084,12 @@
                     const mode = tbody.dataset.mode === 'attendance' ? 'attendance' : 'mark';
                     const value = String(cell.dataset.value ?? '');
                     const isPermission = value === '2' && (cell.title || '').startsWith('Permission');
-                    // Permission is supported in both tables. A zero cell can be
-                    // marked as Permission; an existing Permission opens the update
-                    // dialog so its removal/change is recorded with a reason.
+                    // Permission changes must use the same reason-based update flow
+                    // in both Marks and Attendance. Do not apply Permission immediately.
                     if (value === '0') {
                         event.preventDefault();
                         event.stopImmediatePropagation();
-                        togglePermissionCell(cell, mode);
+                        requestCellUpdate(cell, mode, true);
                         return;
                     }
                     if (isPermission) {
@@ -1229,17 +1228,18 @@
             const rows = log[`${type}_${studentId}_${markIndex}`];
             return Array.isArray(rows) && rows.length > 0;
         }
-        function requestCellUpdate(cell, type) {
+        function requestCellUpdate(cell, type, creatingPermission = false) {
             const modal = ensureUpdateReasonModal();
             modal.dataset.sid = cell.dataset.studentId;
             modal.dataset.mi = cell.dataset.markIndex;
             modal.dataset.type = type;
             modal.dataset.old = cell.dataset.value || '';
-            const isPermission = String(cell.dataset.value || '') === '2' && (cell.title || '').startsWith('Permission');
+            modal.dataset.permission = creatingPermission ? '1' : '0';
+            const isPermission = creatingPermission || (String(cell.dataset.value || '') === '2' && (cell.title || '').startsWith('Permission'));
             modal.querySelector('#update-reason-title').textContent = type === 'attendance' ? (isPermission ? 'Update Attendance Permission' : 'Update Attendance') : (isPermission ? 'Update Mark Permission' : 'Update Mark');
-            modal.querySelector('#update-new-value').value = cell.dataset.value || '';
+            modal.querySelector('#update-new-value').value = creatingPermission ? '2' : (cell.dataset.value || '');
             const valueLabel = modal.querySelector('label[for="update-new-value"]');
-            if (valueLabel) valueLabel.textContent = type === 'attendance' ? 'New Attendance Value (0–50)' : 'New Mark Number (0–50)';
+            if (valueLabel) valueLabel.textContent = creatingPermission ? 'Permission Value (2)' : (type === 'attendance' ? 'New Attendance Value (0–50)' : 'New Mark Number (0–50)');
             modal.querySelector('#update-reason-text').value = '';
             modal.classList.add('active');
             modal.querySelector('#update-new-value').focus();
@@ -1260,11 +1260,15 @@
             modal.querySelector('#update-reason-cancel').onclick = () => {
                 // Cancel is a true no-op: discard the pending cell reference and close.
                 modal.classList.remove('active');
-                delete modal.dataset.sid; delete modal.dataset.mi; delete modal.dataset.type; delete modal.dataset.old;
+                delete modal.dataset.sid; delete modal.dataset.mi; delete modal.dataset.type; delete modal.dataset.old; delete modal.dataset.permission;
             };
             modal.querySelector('#update-reason-save').onclick = () => {
                 const reason = modal.querySelector('#update-reason-text').value.trim();
                 const valueInput = modal.querySelector('#update-new-value').value.trim();
+                const creatingPermission = modal.dataset.permission === '1';
+                if (creatingPermission && valueInput !== '2') {
+                    showToastApp('Permission value must be 2'); return;
+                }
                 if (!/^\d+$/.test(valueInput) || Number(valueInput) < 0 || Number(valueInput) > 50) {
                     showToastApp('Enter a mark number from 0 to 50'); return;
                 }
@@ -1281,7 +1285,7 @@
                 if (type === 'mark') saveMarksData(data); else saveAttendanceData(data);
                 saveCellChangeLog(sid, mi, type, oldValue, newValue, reason);
                 modal.classList.remove('active');
-                delete modal.dataset.sid; delete modal.dataset.mi; delete modal.dataset.type; delete modal.dataset.old;
+                delete modal.dataset.sid; delete modal.dataset.mi; delete modal.dataset.type; delete modal.dataset.old; delete modal.dataset.permission;
                 renderAttendanceTable(currentClass);
                 showToastApp(type === 'mark' ? 'Mark updated' : 'Attendance updated');
             };
