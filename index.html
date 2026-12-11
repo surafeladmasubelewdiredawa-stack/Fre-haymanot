@@ -1696,6 +1696,15 @@
                 notify(`Duplicate! ${st.firstName} already marked M${sess.mark}`);
                 return 1000;
             }
+            // Start the class timer only after the first valid QR scan is recorded.
+            if (!sess.end) {
+                sess.duration = Number(sess.duration) || getClassDuration(sess.classNum);
+                sess.startedAt = Date.now();
+                sess.end = sess.startedAt + sess.duration * 1000;
+                startCountdownUI(sess);
+                persistSession();
+                updateScanBtnUI();
+            }
             const duration = Number(sess.duration) || getClassDuration(sess.classNum);
             const rem = Math.max(0, (sess.end - Date.now()) / 1000);
             let score = 1;
@@ -2260,12 +2269,11 @@
             if (!classStudentsOf(classNum).length) { showToastApp('No students in this class'); return false; }
             const mark = nextIncompleteMarkOfClass(classNum);
             if (mark > 26) { showToastApp('All 26 marks are filled for this class'); return false; }
-            // Each class timer starts immediately and is independent of every other class.
+            // Create a pending session. The timer begins after the first successful QR scan.
             const duration = getClassDuration(classNum);
-            const startedAt = Date.now();
-            scanSessions[classNum] = { classNum, mark, duration, startedAt, end: startedAt + duration * 1000, scanned: {}, timer: null };
+            scanSessions[classNum] = { classNum, mark, duration, startedAt: null, end: null, scanned: {}, timer: null };
             persistSession();
-            startCountdownUI(scanSessions[classNum]);
+            hideCountdownUI();
             updateScanBtnUI();
             return true;
         }
@@ -2321,9 +2329,13 @@
                 if (resumeMark > 26) { return; }
                 st.mark = resumeMark;
                 const duration = Number(st.duration) === 7200 ? 7200 : getClassDuration(st.classNum);
-                const end = (st.end === null || st.end === undefined) ? Date.now() + duration * 1000 : st.end;
-                if (end > Date.now()) {
-                    const s = { classNum: st.classNum, mark: st.mark, duration, startedAt: st.startedAt || (end - duration * 1000), end, scanned: {}, timer: null };
+                // No end time means the session is waiting for its first valid scan.
+                if (st.end === null || st.end === undefined) {
+                    const s = { classNum: st.classNum, mark: st.mark, duration, startedAt: null, end: null, scanned: {}, timer: null };
+                    (st.scanned || []).forEach(id => s.scanned[id] = 1);
+                    scanSessions[cn] = s;
+                } else if (st.end > Date.now()) {
+                    const s = { classNum: st.classNum, mark: st.mark, duration, startedAt: st.startedAt || (st.end - duration * 1000), end: st.end, scanned: {}, timer: null };
                     (st.scanned || []).forEach(id => s.scanned[id] = 1);
                     scanSessions[cn] = s;
                     startCountdownUI(s);
