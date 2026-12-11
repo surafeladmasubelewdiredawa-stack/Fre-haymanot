@@ -1077,8 +1077,26 @@
                 });
                 tbody.addEventListener('dblclick', event => {
                     const cell = event.target.closest('td.att-mark-cell');
-                    if (!cell || cell.querySelector('input') || cell.dataset.value === '') return;
-                    requestCellUpdate(cell, tbody.dataset.mode === 'attendance' ? 'attendance' : 'mark');
+                    if (!cell || cell.querySelector('input')) return;
+                    const markIndex = Number(cell.dataset.markIndex);
+                    const studentId = cell.dataset.studentId;
+                    if (!studentId || !Number.isInteger(markIndex) || markIndex < 0 || markIndex > 25) return;
+                    const mode = tbody.dataset.mode === 'attendance' ? 'attendance' : 'mark';
+                    const value = String(cell.dataset.value ?? '');
+                    const isPermission = value === '2' && (cell.title || '').startsWith('Permission');
+                    // Permission toggling is available in BOTH Mark and Attendance tables.
+                    // A zero/permission cell toggles 0 <-> Permission (stored as 2).
+                    if (value === '0' || isPermission) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        togglePermissionCell(cell, mode);
+                        return;
+                    }
+                    // Only populated non-permission cells open the reason-based update flow.
+                    if (value === '') return;
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    requestCellUpdate(cell, mode);
                 });
             }
             const classStudents = classStudentsOf(classNum).sort((a, b) => a.firstName.localeCompare(b.firstName));
@@ -1120,6 +1138,23 @@
                 
                 tr.innerHTML = html; tbody.appendChild(tr); c++;
             });
+        }
+
+        function togglePermissionCell(cell, mode = getActiveAttendanceMode()) {
+            const studentId = String(cell.dataset.studentId || '');
+            const markIndex = Number(cell.dataset.markIndex);
+            if (!studentId || !Number.isInteger(markIndex) || markIndex < 0 || markIndex > 25) return;
+            const data = getDataForMode(mode);
+            if (!Array.isArray(data[studentId])) data[studentId] = Array(26).fill('');
+            const current = String(cell.dataset.value ?? '');
+            const isPermission = current === '2' && (cell.title || '').startsWith('Permission');
+            if (current !== '0' && !isPermission) return;
+            const next = isPermission ? '0' : '2';
+            data[studentId][markIndex] = next;
+            if (mode === 'mark') saveMarksData(data); else saveAttendanceData(data);
+            updateMarkCellUI(studentId, markIndex + 1, next,
+                next === '2' ? `Permission Mark ${markIndex + 1}` : `Absent on Mark ${markIndex + 1}`, mode);
+            if ('vibrate' in navigator) navigator.vibrate(60);
         }
 
         function beginManualMarkEntry(cell, updating = false, reason = '') {
@@ -1208,7 +1243,11 @@
                 <div class="flex gap-2 mt-4"><button id="update-reason-cancel" class="fri-modal-btn fri-btn-cancel">Cancel</button><button id="update-reason-save" class="fri-modal-btn fri-btn-primary">Save</button></div>
             </div>`;
             document.body.appendChild(modal);
-            modal.querySelector('#update-reason-cancel').onclick = () => modal.classList.remove('active');
+            modal.querySelector('#update-reason-cancel').onclick = () => {
+                // Cancel is a true no-op: discard the pending cell reference and close.
+                modal.classList.remove('active');
+                delete modal.dataset.sid; delete modal.dataset.mi; delete modal.dataset.type; delete modal.dataset.old;
+            };
             modal.querySelector('#update-reason-save').onclick = () => {
                 const reason = modal.querySelector('#update-reason-text').value.trim();
                 const valueInput = modal.querySelector('#update-new-value').value.trim();
@@ -1217,6 +1256,9 @@
                 }
                 if (!reason) { showToastApp('Please enter a reason'); return; }
                 const sid = modal.dataset.sid, mi = Number(modal.dataset.mi), type = modal.dataset.type;
+                if (!sid || !Number.isInteger(mi) || mi < 0 || mi > 25 || !['mark', 'attendance'].includes(type)) {
+                    showToastApp('Could not identify the selected mark'); return;
+                }
                 const oldValue = String(modal.dataset.old ?? '');
                 const newValue = String(Number(valueInput));
                 const data = getDataForMode(type);
@@ -1225,6 +1267,7 @@
                 if (type === 'mark') saveMarksData(data); else saveAttendanceData(data);
                 saveCellChangeLog(sid, mi, type, oldValue, newValue, reason);
                 modal.classList.remove('active');
+                delete modal.dataset.sid; delete modal.dataset.mi; delete modal.dataset.type; delete modal.dataset.old;
                 renderAttendanceTable(currentClass);
                 showToastApp(type === 'mark' ? 'Mark updated' : 'Attendance updated');
             };
@@ -2383,18 +2426,8 @@
         // ---- Permission: double-click toggles a cell 0 -> 2 -> 0 ----
         function bindGlobalHandlers() {
             const tbody = document.getElementById('attendance-table-body');
-            if (tbody) tbody.addEventListener('dblclick', e => {
-                const td = e.target.closest('td'); if (!td) return;
-                const ci = td.cellIndex;
-                if (ci >= 3 && ci <= 28 && (td.dataset.value === '0' || (td.dataset.value === '2' && (td.title || '').startsWith('Permission')))) {
-                    const row = td.closest('tr'); const sid = row.dataset.sid; const mark = ci - 2;
-                    const mode = getActiveAttendanceMode();
-                    const d = getDataForMode(mode); if (!d[sid]) return;
-                    if (td.dataset.value === '0') { d[sid][mark - 1] = '2'; if (mode === 'mark') saveMarksData(d); else saveAttendanceData(d); updateMarkCellUI(sid, mark, '2', `Permission Mark ${mark}`); }
-                    else { d[sid][mark - 1] = '0'; if (mode === 'mark') saveMarksData(d); else saveAttendanceData(d); updateMarkCellUI(sid, mark, '0', `Absent on Mark ${mark}`); }
-                    if ('vibrate' in navigator) navigator.vibrate(60);
-                }
-            });
+            // Permission double-click is handled by the delegated table handler for both modes.
+
             // Double-tap / double-click the time count -> finish time & save marks (missing students marked 0)
             const cd = document.getElementById('att-countdown');
             if (cd) {
