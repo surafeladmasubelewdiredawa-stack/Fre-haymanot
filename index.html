@@ -665,11 +665,10 @@
                     </div>
                     <div style="flex:1;display:flex;align-items:center;justify-content:space-between;gap:${Math.round(16 * K)}px;margin-top:${Math.round(-12 * K)}px;padding:${Math.round(8 * K)}px;">
                         <div style="font-size: ${D.fontSize}; font-weight: ${D.fontWeight}; color: ${D.color}; margin-top: ${D.marginTop}; margin-bottom: ${D.marginBottom}; margin-left: ${D.marginLeft}; margin-right: ${D.marginRight}; padding: ${Math.round(8 * K)}px; flex: 1; line-height: 1.5;">
-                            ${row('Full Name :', `${student.firstName} ${student.lastName}`)}
+                            ${row('Full Name / Class :', `${student.firstName || ''} ${student.lastName || ''}  |  Class: ${student.className || 'N/A'}`)}
                             ${row('Age :', student.age || 'N/A')}
                             ${row('Phone :', student.phone || 'N/A')}
                             ${row('Sex :', student.sex || 'N/A')}
-                            ${row('Class :', student.className || 'N/A', L.classNameText)}
                         </div>
                         <div style="flex-shrink:0;">${idPhotoHTML(student, L, K)}</div>
                     </div>
@@ -933,11 +932,12 @@
                     if (values && values[prop] !== undefined) fields.push({section, prop, value:values[prop]});
                 }));
                 host.innerHTML = fields.map((f, index) => {
-                    const label = `${f.section} ${f.prop}`.replace(/([A-Z])/g, ' $1');
+                    const friendly = { 'logoAboveName.size':'Logo Size', 'qrLogo.size':'QR Center Logo Size', 'qrCode.width':'QR Code Width / Size', 'qrCode.height':'QR Code Height / Size' };
+                    const label = friendly[`${f.section}.${f.prop}`] || `${f.section} ${f.prop}`.replace(/([A-Z])/g, ' $1');
                     const isColor = /Color$/.test(f.prop);
                     const isStyle = f.prop === 'borderStyle';
-                    const inputType = isColor ? 'text' : 'text';
-                    return `<div class="id-layout-field"><label for="${cfg.kind}-layout-${index}">${escapeHTML(label)}</label><input id="${cfg.kind}-layout-${index}" data-section="${escapeHTML(f.section)}" data-prop="${escapeHTML(f.prop)}" value="${escapeHTML(String(f.value))}" type="${inputType}" autocomplete="off" inputmode="${isColor || isStyle ? 'text' : 'decimal'}"></div>`;
+                    const inputType = isColor || isStyle ? 'text' : 'number';
+                    return `<div class="id-layout-field"><label for="${cfg.kind}-layout-${index}">${escapeHTML(label)}</label><input id="${cfg.kind}-layout-${index}" data-section="${escapeHTML(f.section)}" data-prop="${escapeHTML(f.prop)}" value="${escapeHTML(String(f.value))}" type="${inputType}" autocomplete="off" inputmode="${isColor || isStyle ? 'text' : 'decimal'}" step="1"></div>`;
                 }).join('');
                 host.querySelectorAll('input[data-section]').forEach(input => {
                     const applyValue = (finalize = false) => {
@@ -1913,11 +1913,10 @@
                 // LEFT: all fields (Full Name, Age, Phone, Sex, Class) —
                 // RIGHT: circular photo with a dotted yellow ring (yellow line dot circle).
                 const rows = [
-                    ['Full Name :', `${student.firstName || ''} ${student.lastName || ''}`.trim(), L.detailsText],
+                    ['Full Name / Class :', `${student.firstName || ''} ${student.lastName || ''}  |  Class: ${student.className || 'N/A'}`.trim(), L.detailsText],
                     ['Age :', student.age || 'N/A', L.detailsText],
                     ['Phone :', student.phone || 'N/A', L.detailsText],
-                    ['Sex :', student.sex || 'N/A', L.detailsText],
-                    ['Class :', student.className || 'N/A', L.classNameText]
+                    ['Sex :', student.sex || 'N/A', L.detailsText]
                 ];
                 const rowGap = 4 * S;
                 const rowMetrics = rows.map(r => {
