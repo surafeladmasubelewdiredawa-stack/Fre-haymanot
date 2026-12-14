@@ -2512,7 +2512,7 @@
             try {
                 const fa = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js");
                 const fdb = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js");
-                const app = fa.initializeApp(firebaseConfig, 'FreHaymanotMainApp');
+                const app = fa.getApps().find(existing => existing.name === 'FreHaymanotMainApp') || fa.initializeApp(firebaseConfig, 'FreHaymanotMainApp');
                 const db = fdb.getDatabase(app);
                 try { const fan = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js"); fan.getAnalytics(app); } catch (e) { /* analytics is optional */ }
                 fb = {
@@ -2524,12 +2524,12 @@
                 };
                 fbReady = true;
                 return true;
-            } catch (err) { console.warn("Firebase load failed:", err); fbReady = false; return false; }
+            } catch (err) { console.warn("Firebase load failed:", err); fbReady = false; setSyncBadge('off', err); return false; }
         }
         function fbRef(path) { return fbReady ? fb.ref(fb.db, path) : null; }
 
         // Visible cloud-sync status. Tap the indicator to retry a connection.
-        function setSyncBadge(state) {
+        function setSyncBadge(state, error = null) {
             let badge = document.getElementById('fh-cloud-sync-status');
             if (!badge) {
                 badge = document.createElement('button');
@@ -2538,9 +2538,7 @@
                 badge.setAttribute('aria-live', 'polite');
                 badge.title = 'Tap to retry cloud sync';
                 badge.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99999;border:0;border-radius:20px;padding:8px 12px;font:600 12px system-ui;box-shadow:0 2px 10px rgba(0,0,0,.18);cursor:pointer;max-width:calc(100vw - 24px)';
-                badge.addEventListener('click', () => {
-                    if (typeof initFirebaseSync === 'function') initFirebaseSync();
-                });
+                badge.addEventListener('click', () => { if (typeof initFirebaseSync === 'function') initFirebaseSync(); });
                 document.body.appendChild(badge);
             }
             const labels = {
@@ -2550,7 +2548,9 @@
                 offline: ['Offline — saved on this device', '#e2e3e5', '#41464b']
             };
             const item = labels[state] || labels.off;
-            badge.textContent = item[0];
+            const errorCode = error ? String(error.code || error.message || error).replace(/^FirebaseError:\s*/i, '').slice(0, 90) : '';
+            badge.textContent = state === 'off' && errorCode ? `Sync issue: ${errorCode}` : item[0];
+            badge.title = state === 'off' && errorCode ? `Firebase sync failed: ${errorCode}. Tap to retry.` : 'Tap to retry cloud sync';
             badge.style.background = item[1];
             badge.style.color = item[2];
         }
@@ -2751,13 +2751,14 @@
             try {
                 const fa = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js");
                 const fdb = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js");
-                const app = fa.initializeApp(target.config, target.name);
+                const app = fa.getApps().find(existing => existing.name === target.name) || fa.initializeApp(target.config, target.name);
                 const db = fdb.getDatabase(app);
                 const api = { ref: fdb.ref, set: fdb.set, db };
                 fhRosterMirrorDbs.set(target.name, api);
                 return api;
             } catch (e) {
                 console.warn(target.name + ' is not ready:', e);
+                setSyncBadge('off', e);
                 return null;
             }
         }
@@ -2773,6 +2774,7 @@
                     console.info(target.name + ': student roster synced (no attendance data).');
                 } catch (e) {
                     console.warn(target.name + ': roster sync will retry:', e);
+                    setSyncBadge('off', e);
                 }
             }));
         }
@@ -2810,7 +2812,7 @@
             } catch (e) {
                 markCloudPending('pending_students_sync');
                 console.warn('Students sync failed; will retry when online:', e);
-                setSyncBadge('off');
+                setSyncBadge('off', e);
             }
         }
         async function pushAttendanceToFirebase() {
@@ -2824,7 +2826,7 @@
             } catch (e) {
                 markCloudPending('pending_attendance_sync');
                 console.warn('Attendance sync failed; will retry when online:', e);
-                setSyncBadge('off');
+                setSyncBadge('off', e);
             }
         }
         async function pushMarksToFirebase() {
@@ -2838,7 +2840,7 @@
             } catch (e) {
                 markCloudPending('pending_marks_sync');
                 console.warn('Marks sync failed; will retry when online:', e);
-                setSyncBadge('off');
+                setSyncBadge('off', e);
             }
         }
         function refreshVisibleViews() {
@@ -2877,7 +2879,7 @@
                 } else if (students.length) {
                     pushStudentsToFirebase(); // empty cloud -> seed it with local data
                 }
-            }, (err) => { console.error('Firebase students error:', err); setSyncBadge('off'); });
+            }, (err) => { console.error('Firebase students error:', err); setSyncBadge('off', err); });
             if (unsubscribeAtt) { try { unsubscribeAtt(); } catch (e) {} }
             unsubscribeAtt = fb.onValue(fb.attRef, (snap) => {
                 if (localStorage.getItem('pending_attendance_sync') === '1') {
@@ -2901,7 +2903,7 @@
                     const d = getAttendanceData();
                     if (Object.keys(d).length) pushAttendanceToFirebase(); // seed cloud with local marks
                 }
-            }, (err) => { console.error('Firebase attendance error:', err); setSyncBadge('off'); });
+            }, (err) => { console.error('Firebase attendance error:', err); setSyncBadge('off', err); });
             if (unsubscribeMarks) { try { unsubscribeMarks(); } catch (e) {} }
             unsubscribeMarks = fb.onValue(fb.markRef, (snap) => {
                 if (localStorage.getItem('pending_marks_sync') === '1') {
@@ -2921,7 +2923,7 @@
                     const data = getMarksData();
                     if (Object.keys(data).length) pushMarksToFirebase();
                 }
-            }, (err) => { console.error('Firebase marks error:', err); setSyncBadge('off'); });
+            }, (err) => { console.error('Firebase marks error:', err); setSyncBadge('off', err); });
         }
 
         function loadHistoryFromFirebase() {
@@ -2939,7 +2941,7 @@
                 const fp = pending.filter(p => !cloudIds.has(String(p.id)));
                 if (fp.length !== pending.length) localStorage.setItem('att_pending_history', JSON.stringify(fp));
                 if (historyModalEl.classList.contains('active')) renderHistoryList();
-            }, (err) => { console.error("Firebase history error:", err); setSyncBadge('off'); });
+            }, (err) => { console.error("Firebase history error:", err); setSyncBadge('off', err); });
         }
 
         function deleteHistoryItem(item) {
@@ -2976,45 +2978,49 @@
                 }
                 localStorage.setItem('fh_cloud_mark_split_v1', '1');
             } catch (e) {
-                console.warn('Legacy cloud Mark/Attendance split will retry:', e);
+                console.warn('Legacy cloud Mark/Attendance split will retry:', e); setSyncBadge('off', e);
             }
         }
 
-        async function initFirebaseSync() {
-            if (!navigator.onLine) { setSyncBadge('offline'); return; }
-            setSyncBadge('syncing');
-            const ok = await loadFirebase();
-            if (!ok) { setSyncBadge('off'); return; }
-            await migrateLegacyCloudData();
-            migrateLocalHistoryToCloud();
-            await syncPendingHistoryToFirebase();
-            await syncPendingHistoryDeletions();
-            if (localStorage.getItem('pending_students_sync') === '1') await pushStudentsToFirebase();
-            if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
-            if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
-            loadHistoryFromFirebase();
-            subscribeCloudData();
-            setSyncBadge('on');
+        let firebaseSyncInProgress = false;
+        function hasPendingCloudChanges() {
+            return ['pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync'].some(key => localStorage.getItem(key) === '1')
+                || JSON.parse(localStorage.getItem('att_pending_history') || '[]').length > 0
+                || JSON.parse(localStorage.getItem('att_pending_hist_del') || '[]').length > 0;
         }
-        window.addEventListener('offline', () => setSyncBadge('offline'));
-        window.addEventListener('online', async () => {
+        async function initFirebaseSync() {
+            if (!navigator.onLine) { setSyncBadge('offline'); return false; }
+            if (firebaseSyncInProgress) return false;
+            firebaseSyncInProgress = true;
             setSyncBadge('syncing');
-            if (!fbReady) await loadFirebase();
-            if (fbReady) {
-                // Upload queued local changes first; only then listen for cloud updates.
+            try {
+                const ok = await loadFirebase();
+                if (!ok) return false;
+                await migrateLegacyCloudData();
+                migrateLocalHistoryToCloud();
                 await syncPendingHistoryToFirebase();
                 await syncPendingHistoryDeletions();
                 if (localStorage.getItem('pending_students_sync') === '1') await pushStudentsToFirebase();
                 if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
                 if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
                 loadHistoryFromFirebase();
-                pushStudentsToFirebase();
-                pushAttendanceToFirebase();
-                pushMarksToFirebase();
                 subscribeCloudData();
+                if (hasPendingCloudChanges()) {
+                    setSyncBadge('off', new Error('pending_uploads_remain'));
+                    return false;
+                }
                 setSyncBadge('on');
-            } else setSyncBadge('off');
-        });
+                return true;
+            } catch (err) {
+                console.error('Firebase sync initialization failed:', err);
+                setSyncBadge('off', err);
+                return false;
+            } finally {
+                firebaseSyncInProgress = false;
+            }
+        }
+        window.addEventListener('offline', () => setSyncBadge('offline'));
+        window.addEventListener('online', () => { initFirebaseSync(); });
 
         // ---- Archive (Move to History) ----
         function onArchiveClick() {
