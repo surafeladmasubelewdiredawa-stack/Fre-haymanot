@@ -18,7 +18,6 @@
     <script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script type="module" src="./src/firebase-init.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -178,6 +177,14 @@
         .id-layout-field input{width:100%;min-width:0;background:#0b1220;border:1px solid #475569;border-radius:7px;padding:8px;color:#fff;font-size:13px}
         @media(max-width:420px){.id-layout-fields{grid-template-columns:1fr}}
         .validation-placeholder::placeholder { color: #ef4444 !important; opacity: 1; }
+        #fh-auth-overlay{position:fixed;inset:0;z-index:1000000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(2,6,23,.78);backdrop-filter:blur(8px)}
+        #fh-auth-overlay.active{display:flex}
+        #fh-auth-card{width:min(100%,340px);padding:22px;border:1px solid rgba(148,163,184,.25);border-radius:20px;background:#111827;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+        #fh-auth-card input{width:100%;box-sizing:border-box;margin-top:7px;padding:12px 13px;border-radius:10px;border:1px solid #475569;background:#0b1220;color:#fff;font-size:14px;outline:none}
+        #fh-auth-card input:focus{border-color:#818cf8;box-shadow:0 0 0 2px rgba(129,140,248,.18)}
+        #fh-auth-submit{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;font-weight:800}
+        #fh-auth-error{min-height:18px;margin-top:9px;color:#fca5a5;font-size:12px;line-height:1.4}
+        #fh-auth-overlay.auth-loading #fh-auth-submit{opacity:.65;pointer-events:none}
 </style>
 
     <script>
@@ -204,6 +211,19 @@
 
 </head>
 <body>
+    <div id="fh-auth-overlay" class="active" role="dialog" aria-modal="true" aria-labelledby="fh-auth-title">
+      <form id="fh-auth-card" autocomplete="on">
+        <div style="width:46px;height:46px;margin:0 auto 13px;border-radius:14px;display:grid;place-items:center;background:rgba(99,102,241,.18);color:#a5b4fc;font-size:21px"><i class="fa-solid fa-lock"></i></div>
+        <h2 id="fh-auth-title" style="margin:0;text-align:center;color:#fff;font-size:20px;font-weight:800">Fre Haymanot Login</h2>
+        <p style="margin:6px 0 18px;text-align:center;color:#9ca3af;font-size:12px">Sign in to securely sync your students across devices.</p>
+        <label for="fh-auth-email" style="display:block;color:#cbd5e1;font-size:12px;font-weight:700">Email</label>
+        <input id="fh-auth-email" type="email" value="FreHaymanot@gmail.com" readonly autocomplete="username">
+        <label for="fh-auth-password" style="display:block;margin-top:13px;color:#cbd5e1;font-size:12px;font-weight:700">Password</label>
+        <input id="fh-auth-password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+        <button id="fh-auth-submit" type="submit">Sign in</button>
+        <div id="fh-auth-error" aria-live="polite"></div>
+      </form>
+    </div>
 
     <div class="flex-1 overflow-y-auto relative w-full no-scrollbar pb-24" id="main-container">
         
@@ -2506,26 +2526,88 @@
             measurementId: "G-BBB77HK26W"
         };
 
-        let fb = null, fbReady = false, unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, unsubscribeMarks = null, applyingRemote = false;
+        const FH_ALLOWED_UID = "7HKFe2E6JGgIaBcoJlqP76fG2Rx2";
+        const FH_LOGIN_EMAIL = "FreHaymanot@gmail.com";
+        let fb = null, fbReady = false, fbInitialized = false, authStateUnsubscribe = null, authWaitPromise = null, authWaitResolve = null;
+        let unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, unsubscribeMarks = null, applyingRemote = false;
 
+        function showFirebaseLogin(message = '') {
+            const overlay = document.getElementById('fh-auth-overlay');
+            const error = document.getElementById('fh-auth-error');
+            if (overlay) overlay.classList.add('active');
+            if (error) error.textContent = message;
+        }
+        function hideFirebaseLogin() {
+            const overlay = document.getElementById('fh-auth-overlay');
+            const password = document.getElementById('fh-auth-password');
+            if (overlay) overlay.classList.remove('active');
+            if (password) password.value = '';
+        }
         async function loadFirebase() {
-            if (fbReady) return true;
+            if (fbInitialized) return true;
             try {
-                const sdk = await window.__FH_FIREBASE_SDK_READY;
-                if (!sdk) throw new Error('Firebase npm SDK is not ready');
-                const app = sdk.initializeApp(firebaseConfig);
-                const db = sdk.getDatabase(app);
-                try { sdk.getAnalytics(app); } catch (e) { /* analytics is optional */ }
+                const [fa, fdb, fAuth] = await Promise.all([
+                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"),
+                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js"),
+                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js")
+                ]);
+                const app = fa.initializeApp(firebaseConfig);
+                const db = fdb.getDatabase(app);
+                const auth = fAuth.getAuth(app);
                 fb = {
-                    ref: sdk.ref, push: sdk.push, onValue: sdk.onValue, remove: sdk.remove, get: sdk.get, set: sdk.set, db,
-                    historyRef: sdk.ref(db, 'history'),
-                    studentsRef: sdk.ref(db, 'students'),
-                    attRef: sdk.ref(db, 'attendance'),
-                    markRef: sdk.ref(db, 'marks')
+                    ref: fdb.ref, push: fdb.push, onValue: fdb.onValue, remove: fdb.remove, get: fdb.get, set: fdb.set, db,
+                    auth, signInWithEmailAndPassword: fAuth.signInWithEmailAndPassword,
+                    signOut: fAuth.signOut, onAuthStateChanged: fAuth.onAuthStateChanged,
+                    historyRef: fdb.ref(db, 'history'), studentsRef: fdb.ref(db, 'students'),
+                    attRef: fdb.ref(db, 'attendance'), markRef: fdb.ref(db, 'marks')
                 };
-                fbReady = true;
+                try { const fan = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js"); fan.getAnalytics(app); } catch (e) { /* analytics optional */ }
+                fbInitialized = true;
                 return true;
             } catch (err) { console.warn("Firebase load failed:", err); fbReady = false; return false; }
+        }
+        function waitForFirebaseLogin() {
+            if (authWaitPromise) return authWaitPromise;
+            authWaitPromise = new Promise((resolve) => {
+                authWaitResolve = resolve;
+                authStateUnsubscribe = fb.onAuthStateChanged(fb.auth, async (user) => {
+                    if (user && user.uid === FH_ALLOWED_UID) {
+                        fbReady = true;
+                        hideFirebaseLogin();
+                        if (authWaitResolve) { authWaitResolve(true); authWaitResolve = null; }
+                    } else {
+                        fbReady = false;
+                        if (user) { try { await fb.signOut(fb.auth); } catch (e) {} }
+                        showFirebaseLogin(user ? 'This account is not authorized for Fre Haymanot.' : 'Please sign in to continue.');
+                    }
+                }, (err) => showFirebaseLogin('Authentication error: ' + (err?.message || 'Please try again.')));
+                const form = document.getElementById('fh-auth-card');
+                if (form && !form.dataset.bound) {
+                    form.dataset.bound = '1';
+                    form.addEventListener('submit', async (event) => {
+                        event.preventDefault();
+                        const password = document.getElementById('fh-auth-password')?.value || '';
+                        const overlay = document.getElementById('fh-auth-overlay');
+                        const error = document.getElementById('fh-auth-error');
+                        if (!password) { showFirebaseLogin('Enter your password.'); return; }
+                        overlay?.classList.add('auth-loading');
+                        if (error) error.textContent = 'Signing in…';
+                        try {
+                            const credential = await fb.signInWithEmailAndPassword(fb.auth, FH_LOGIN_EMAIL, password);
+                            if (credential.user.uid !== FH_ALLOWED_UID) {
+                                await fb.signOut(fb.auth);
+                                showFirebaseLogin('This account UID does not match the authorized Fre account.');
+                            }
+                        } catch (err) {
+                            const code = err?.code || '';
+                            const msg = code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found'
+                                ? 'Email or password is incorrect.' : (err?.message || 'Login failed.');
+                            showFirebaseLogin(msg);
+                        } finally { overlay?.classList.remove('auth-loading'); }
+                    });
+                }
+            });
+            return authWaitPromise;
         }
         function fbRef(path) { return fbReady ? fb.ref(fb.db, path) : null; }
 
@@ -2725,11 +2807,11 @@
         async function initRosterMirror(target) {
             if (fhRosterMirrorDbs.has(target.name)) return fhRosterMirrorDbs.get(target.name);
             try {
-                const sdk = await window.__FH_FIREBASE_SDK_READY;
-                if (!sdk) throw new Error('Firebase npm SDK is not ready');
-                const app = sdk.initializeApp(target.config, target.name);
-                const db = sdk.getDatabase(app);
-                const api = { ref: sdk.ref, set: sdk.set, db };
+                const fa = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js");
+                const fdb = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js");
+                const app = fa.initializeApp(target.config, target.name);
+                const db = fdb.getDatabase(app);
+                const api = { ref: fdb.ref, set: fdb.set, db };
                 fhRosterMirrorDbs.set(target.name, api);
                 return api;
             } catch (e) {
@@ -2829,8 +2911,8 @@
             if (!fbReady) return;
             if (unsubscribeStudents) { try { unsubscribeStudents(); } catch (e) {} }
             unsubscribeStudents = fb.onValue(fb.studentsRef, (snap) => {
-                if (localStorage.getItem('pending_students_sync') === '1') {
-                    // Local offline adds/edits/deletes win until safely uploaded.
+                if (localStorage.getItem('pending_students_sync') === '1' && Array.isArray(students) && students.length > 0) {
+                    // Upload genuine local edits; never let an empty new device overwrite the cloud roster.
                     pushStudentsToFirebase();
                     return;
                 }
@@ -2847,6 +2929,7 @@
                         students = cloud;
                         localStorage.setItem('churchStudents', JSON.stringify(students));
                         idbSet('churchStudents', students);
+                        clearCloudPending('pending_students_sync');
                         applyingRemote = false;
                         refreshVisibleViews();
                     }
@@ -2958,12 +3041,14 @@
 
         async function initFirebaseSync() {
             const ok = await loadFirebase();
-            if (!ok) return;
+            if (!ok) { showFirebaseLogin('Could not load Firebase. Check your internet connection.'); return; }
+            await waitForFirebaseLogin();
+            if (!fbReady) return;
             await migrateLegacyCloudData();
             migrateLocalHistoryToCloud();
             await syncPendingHistoryToFirebase();
             await syncPendingHistoryDeletions();
-            if (localStorage.getItem('pending_students_sync') === '1') await pushStudentsToFirebase();
+            if (localStorage.getItem('pending_students_sync') === '1' && Array.isArray(students) && students.length > 0) await pushStudentsToFirebase();
             if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
             if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
             loadHistoryFromFirebase();
@@ -2975,13 +3060,10 @@
                 // Upload queued local changes first; only then listen for cloud updates.
                 await syncPendingHistoryToFirebase();
                 await syncPendingHistoryDeletions();
-                if (localStorage.getItem('pending_students_sync') === '1') await pushStudentsToFirebase();
+                if (localStorage.getItem('pending_students_sync') === '1' && Array.isArray(students) && students.length > 0) await pushStudentsToFirebase();
                 if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
                 if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
                 loadHistoryFromFirebase();
-                pushStudentsToFirebase();
-                pushAttendanceToFirebase();
-                pushMarksToFirebase();
                 subscribeCloudData();
             }
         });
