@@ -800,8 +800,10 @@
             showView('class-root');
         }
         function switchNavTab(tabName) { 
+            if (tabName === 'settings') { openSettingsPage(); return; }
             Object.keys(navBtns).forEach(key => { 
                 const btn = navBtns[key]; 
+                if (!btn) return;
                 if (key === tabName) btn.className = "w-14 h-14 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform"; 
                 else btn.className = "w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform"; 
             }); 
@@ -809,7 +811,7 @@
             if (tabName === 'attendance') { backToAttendanceModes(); showView('attendance-root'); } 
             if (tabName === 'new') { if (!editingStudentId) restoreAttendanceGroupSelection(''); showView('new-root'); goToStep(1); } 
         }
-        function showView(viewId) { setTimeout(fhSyncBackHistory, 0);
+        function showView(viewId) {
             views.forEach(v => v.classList.add('hidden'));
             const target = document.getElementById('view-' + viewId);
             if (target) { target.classList.remove('hidden'); target.classList.add('fade-in'); document.getElementById('main-container').scrollTop = 0; }
@@ -2648,7 +2650,7 @@
 
         const FH_ALLOWED_UID = "7HKFe2E6JGgIaBcoJlqP76fG2Rx2";
         const FH_LOGIN_EMAIL = "FreHaymanot@gmail.com";
-        let fb = null, fbReady = false;
+        let fb = null, fbReady = false, unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, unsubscribeMarks = null, applyingRemote = false;
 
         // ============================================================
         //   UNIVERSAL BACK NAVIGATION, SETTINGS, LOCAL CLEAR CACHE,
@@ -2822,7 +2824,7 @@
             fhSyncBackHistory();
         }
 
-        let fbInitialized = false, authStateUnsubscribe = null, authWaitPromise = null, authWaitResolve = null;
+        let fbInitialized = false, authStateUnsubscribe = null, authWaitPromise = null, authWaitResolve = null, fhSigningInManually = false;
 
         async function loadFirebase() {
             if (fbInitialized && fb) return true;
@@ -2903,6 +2905,7 @@
                     if (navigator.onLine) {
                         if (!fbInitialized) await loadFirebase();
                         if (fbInitialized && fb) {
+                            fhSigningInManually = true;
                             try {
                                 const credential = await fb.signInWithEmailAndPassword(fb.auth, FH_APP_CFG.loginEmail, password);
                                 if (credential.user.uid !== FH_APP_CFG.allowedUid) {
@@ -2921,6 +2924,8 @@
                                     showFirebaseLogin(msg);
                                     return;
                                 }
+                            } finally {
+                                fhSigningInManually = false;
                             }
                         }
                     }
@@ -2935,6 +2940,7 @@
                         showFirebaseLogin('Incorrect password.');
                     }
                 } finally {
+                    fhSigningInManually = false;
                     overlay?.classList.remove('auth-loading');
                 }
             });
@@ -2963,7 +2969,7 @@
                 // Online with Firebase initialized
                 authStateUnsubscribe = fb.onAuthStateChanged(fb.auth, async (user) => {
                     if (user && user.uid === FH_APP_CFG.allowedUid) {
-                        if (!fhIsSessionActive() && window.localStorage.getItem(FH_SESSION_ACTIVE_KEY) === '0') {
+                        if (!fhSigningInManually && !fhIsSessionActive() && window.localStorage.getItem(FH_SESSION_ACTIVE_KEY) === '0') {
                             try { await fb.signOut(fb.auth); } catch (e) {}
                             fbReady = false;
                             showFirebaseLogin('Please enter your password to sign in.');
@@ -3005,9 +3011,6 @@
             fhSetSessionActive(false);
             fbReady = false;
             unsubscribeAllCloudListeners();
-            if (fbInitialized && fb && fb.auth) {
-                try { await fb.signOut(fb.auth); } catch (e) {}
-            }
             const confirmBox = document.getElementById('settings-clear-confirm-box');
             const clearBtn = document.getElementById('settings-clear-cache-btn');
             if (confirmBox) confirmBox.classList.add('hidden');
@@ -3016,6 +3019,9 @@
             authWaitPromise = null;
             showFirebaseLogin('Signed out. Enter password to sign in.');
             showToastApp('Logged out');
+            if (fbInitialized && fb && fb.auth) {
+                try { await fb.signOut(fb.auth); } catch (e) {}
+            }
         }
 
         // ---- Settings Page + Clear Cache (Local-Only) ----
