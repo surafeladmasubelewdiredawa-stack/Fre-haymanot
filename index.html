@@ -99,7 +99,7 @@
         .cls-icon-arrow{margin-left:auto;color:#9ca3af;flex-shrink:0}
 
         /* ===== App Toast ===== */
-        #app-toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:rgba(31,41,55,.95);color:#fff;padding:12px 24px;border-radius:12px;font-weight:600;font-size:1rem;opacity:0;visibility:hidden;transition:.3s;z-index:950;border:1px solid rgba(255,255,255,.1);pointer-events:none;text-align:center;max-width:90vw}
+        #app-toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:rgba(31,41,55,.95);color:#fff;padding:12px 24px;border-radius:12px;font-weight:600;font-size:1rem;opacity:0;visibility:hidden;transition:.3s;z-index:1000010;border:1px solid rgba(255,255,255,.1);pointer-events:none;text-align:center;max-width:90vw}
         #app-toast.show{opacity:1;visibility:visible}
 
         /* ===== ID Card Fallback Design (used when idfront/idback.png are missing) ===== */
@@ -2669,8 +2669,11 @@
 
         const FH_OFFLINE_AUTH_KEY = 'fh_offline_auth_v1_' + FH_APP_CFG.appKey;
         const FH_SESSION_ACTIVE_KEY = 'fh_session_active_v1_' + FH_APP_CFG.appKey;
-        const FH_LAZY_KEY = 'fh_lazy_sync_mode';
+        const FH_LAZY_KEY = 'fh_lazy_sync_mode_' + FH_APP_CFG.appKey;
         let fhSessionPassword = null;
+        let fhSessionActiveMemory = null;
+        let fhLoggedOutExplicitly = false;
+        let fhLazyModeMemory = false;
         let fhLoadedClasses = new Set();
         let fhLoadedDetails = new Set();
         let fhLoadedAttClasses = new Set();
@@ -2682,7 +2685,8 @@
         let _fhGuardPushed = false;
 
         function isLazyMode() {
-            try { return localStorage.getItem(FH_LAZY_KEY) === '1'; } catch (e) { return false; }
+            if (fhLazyModeMemory) return true;
+            try { return localStorage.getItem(FH_LAZY_KEY) === '1' || localStorage.getItem('fh_lazy_sync_mode') === '1'; } catch (e) { return false; }
         }
 
         // Pure-JS SHA-256 fallback for HTTP/file:// WebViews without crypto.subtle
@@ -2794,9 +2798,14 @@
         }
 
         function fhSetSessionActive(active) {
+            fhSessionActiveMemory = Boolean(active);
+            fhLoggedOutExplicitly = !active;
             try { window.localStorage.setItem(FH_SESSION_ACTIVE_KEY, active ? '1' : '0'); } catch (e) {}
+            try { if (typeof idbSet === 'function') idbSet('__fh_session_active__', active ? '1' : '0'); } catch (e) {}
         }
         function fhIsSessionActive() {
+            if (fhLoggedOutExplicitly || fhSessionActiveMemory === false) return false;
+            if (fhSessionActiveMemory === true) return true;
             try { return window.localStorage.getItem(FH_SESSION_ACTIVE_KEY) === '1'; } catch (e) { return false; }
         }
 
@@ -2887,6 +2896,7 @@
                 if (error) error.textContent = 'Signing in…';
 
                 const finishLoginSuccess = async (onlineAuthenticated) => {
+                    fhLoggedOutExplicitly = false;
                     fhSessionPassword = password;
                     fhSetSessionActive(true);
                     await fhSaveOfflinePasswordHash(password);
@@ -2952,12 +2962,20 @@
             authWaitPromise = new Promise(async (resolve) => {
                 authWaitResolve = resolve;
                 const offlineRec = await fhGetOfflineAuthRecord();
-                const sessionWasActive = fhIsSessionActive();
+                let idbSessionVal = null;
+                try { if (typeof idbGet === 'function') idbSessionVal = await idbGet('__fh_session_active__'); } catch (e) {}
+                if (idbSessionVal === '0') {
+                    fhSessionActiveMemory = false;
+                    fhLoggedOutExplicitly = true;
+                }
+                const sessionWasActive = !fhLoggedOutExplicitly && (fhIsSessionActive() || idbSessionVal === '1');
 
                 // Offline or unable to reach Firebase: unlock immediately if already opened online before and not logged out;
                 // otherwise show the password-only login box for offline login.
                 if (!navigator.onLine || !fbInitialized) {
                     if (offlineRec && sessionWasActive) {
+                        fhLoggedOutExplicitly = false;
+                        fhSessionActiveMemory = true;
                         hideFirebaseLogin();
                         if (authWaitResolve) { const r = authWaitResolve; authWaitResolve = null; r(true); }
                         return;
@@ -2968,8 +2986,14 @@
 
                 // Online with Firebase initialized
                 authStateUnsubscribe = fb.onAuthStateChanged(fb.auth, async (user) => {
+                    if (fhLoggedOutExplicitly) {
+                        fbReady = false;
+                        if (user) { try { await fb.signOut(fb.auth); } catch (e) {} }
+                        showFirebaseLogin('Signed out. Enter password to sign in.');
+                        return;
+                    }
                     if (user && user.uid === FH_APP_CFG.allowedUid) {
-                        if (!fhSigningInManually && !fhIsSessionActive() && window.localStorage.getItem(FH_SESSION_ACTIVE_KEY) === '0') {
+                        if (!fhSigningInManually && !fhIsSessionActive() && (window.localStorage.getItem(FH_SESSION_ACTIVE_KEY) === '0' || idbSessionVal === '0')) {
                             try { await fb.signOut(fb.auth); } catch (e) {}
                             fbReady = false;
                             showFirebaseLogin('Please enter your password to sign in.');
@@ -2985,7 +3009,7 @@
                         showFirebaseLogin(user ? 'This account is not authorized.' : 'Enter your password to sign in.');
                     }
                 }, (err) => {
-                    if (offlineRec && sessionWasActive) {
+                    if (offlineRec && sessionWasActive && !fhLoggedOutExplicitly) {
                         hideFirebaseLogin();
                         if (authWaitResolve) { const r = authWaitResolve; authWaitResolve = null; r(true); }
                     } else {
@@ -3007,22 +3031,49 @@
         }
 
         async function logoutApp() {
-            fhSessionPassword = null;
-            fhSetSessionActive(false);
-            fbReady = false;
-            unsubscribeAllCloudListeners();
-            const confirmBox = document.getElementById('settings-clear-confirm-box');
-            const clearBtn = document.getElementById('settings-clear-cache-btn');
-            if (confirmBox) confirmBox.classList.add('hidden');
-            if (clearBtn) clearBtn.classList.remove('hidden');
-            closeSettingsPage(true);
-            authWaitPromise = null;
-            showFirebaseLogin('Signed out. Enter password to sign in.');
-            showToastApp('Logged out');
-            if (fbInitialized && fb && fb.auth) {
-                try { await fb.signOut(fb.auth); } catch (e) {}
+            try {
+                fhLoggedOutExplicitly = true;
+                fhSessionPassword = null;
+                fhSetSessionActive(false);
+                fbReady = false;
+                if (typeof fhRosterMirrorTimer !== 'undefined' && fhRosterMirrorTimer) {
+                    clearTimeout(fhRosterMirrorTimer);
+                    fhRosterMirrorTimer = null;
+                }
+                unsubscribeAllCloudListeners();
+                try { if (typeof closeCam === 'function') closeCam(); } catch (e) {}
+                const confirmBox = document.getElementById('settings-clear-confirm-box');
+                const clearBtn = document.getElementById('settings-clear-cache-btn');
+                if (confirmBox) confirmBox.classList.add('hidden');
+                if (clearBtn) clearBtn.classList.remove('hidden');
+                try { closeSettingsPage(true); } catch (e) {}
+                authWaitPromise = null;
+                authWaitResolve = null;
+                const overlay = document.getElementById('fh-auth-overlay');
+                const passwordEl = document.getElementById('fh-auth-password');
+                if (overlay) {
+                    overlay.classList.remove('auth-loading', 'hidden');
+                    overlay.classList.add('active');
+                }
+                if (passwordEl) passwordEl.value = '';
+                showFirebaseLogin('Signed out. Enter password to sign in.');
+                showToastApp('Logged out');
+                if (fbInitialized && fb && fb.auth) {
+                    try { await fb.signOut(fb.auth); } catch (e) {}
+                }
+                if (typeof fhRosterMirrorDbs !== 'undefined' && fhRosterMirrorDbs && fb && fb.signOut) {
+                    for (const api of fhRosterMirrorDbs.values()) {
+                        if (api && api.auth) {
+                            try { await fb.signOut(api.auth); } catch (e) {}
+                        }
+                    }
+                }
+            } catch (err) {
+                console.warn('Logout warning:', err);
+                showFirebaseLogin('Signed out. Enter password to sign in.');
             }
         }
+        window.logoutApp = logoutApp;
 
         // ---- Settings Page + Clear Cache (Local-Only) ----
         function openSettingsPage() {
@@ -3076,6 +3127,7 @@
         async function idbClearDataPreservingAuth() {
             try {
                 const authRec = await idbGet('__fh_offline_auth__');
+                const sessRec = await idbGet('__fh_session_active__');
                 const db = await idbOpen();
                 await new Promise((res, rej) => {
                     const tx = db.transaction(IDB_STORE, 'readwrite');
@@ -3085,76 +3137,115 @@
                     tx.onabort = () => rej(tx.error);
                 });
                 if (authRec) await idbSet('__fh_offline_auth__', authRec);
+                if (sessRec !== undefined) await idbSet('__fh_session_active__', sessRec);
+                await idbSet('__fh_lazy_sync_mode__', '1');
             } catch (e) {
                 console.warn('IndexedDB clear warning:', e);
             }
+            try {
+                if (window.indexedDB && typeof window.indexedDB.databases === 'function') {
+                    const dbs = await window.indexedDB.databases();
+                    for (const info of (dbs || [])) {
+                        const name = info && info.name ? String(info.name) : '';
+                        if (!name || name === IDB_NAME) continue;
+                        if (name === 'firebaseLocalStorageDb' || name.endsWith('AttendanceBackup') || name === 'freHaymanotBackup') continue;
+                        try { window.indexedDB.deleteDatabase(name); } catch (de) {}
+                    }
+                }
+            } catch (e) {}
         }
 
         async function confirmClearCache() {
             const btn = document.getElementById('settings-clear-confirm-btn');
             if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
             try {
-                unsubscribeAllCloudListeners();
-
-                // 1. Clear browser CacheStorage & service worker caches only
-                if (window.caches && caches.keys) {
-                    const keys = await caches.keys();
-                    await Promise.all(keys.map(k => caches.delete(k)));
-                }
-                if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
-                    const regs = await navigator.serviceWorker.getRegistrations();
-                    await Promise.all(regs.map(r => r.unregister()));
+                try { unsubscribeAllCloudListeners(); } catch (e) {}
+                if (typeof fhRosterMirrorTimer !== 'undefined' && fhRosterMirrorTimer) {
+                    clearTimeout(fhRosterMirrorTimer);
+                    fhRosterMirrorTimer = null;
                 }
 
-                // 2. Clear localStorage app data keys (preserve offline password hash & active login session)
-                const dataKeysToRemove = [
-                    'churchStudents', 'churchAttendance', 'churchMarks', 'churchAttHistory',
-                    'churchAttendanceChangeLog', 'churchAttSessions', 'churchAttClassDurations',
-                    'churchAttendance_legacy_backup', 'churchAttendance_cloud_legacy_backup',
-                    'pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync',
-                    'att_pending_history', 'att_pending_hist_del', 'att_pending_hist_clear',
-                    'fh_mark_attendance_split_v1', 'fh_cloud_mark_split_v1',
-                    'fh_student_index_seeded_v2',
-                    'churchAttSessions_mezmur', 'churchAttClassDurations_mezmur', 'churchAttendancePermissions_mezmur',
-                    'churchAttSessions_education', 'churchAttClassDurations_education', 'churchAttendancePermissions_education'
-                ];
-                dataKeysToRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+                // 1. Clear browser CacheStorage & Service Worker registrations safely (never fail on WebView SecurityError)
+                try {
+                    if (window.caches && caches.keys) {
+                        const keys = await caches.keys();
+                        await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+                    }
+                } catch (e) { console.warn('CacheStorage clear skipped:', e); }
+                try {
+                    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                        const regs = await navigator.serviceWorker.getRegistrations();
+                        await Promise.all(regs.map(r => r.unregister().catch(() => false)));
+                    }
+                } catch (e) { console.warn('ServiceWorker unregister skipped:', e); }
 
-                if (FH_APP_CFG.lsPrefix) {
+                // 2. Sweep ALL APK/browser localStorage data keys (keep only login/session auth)
+                try {
                     const allKeys = [];
                     for (let i = 0; i < window.localStorage.length; i++) {
                         const k = window.localStorage.key(i);
-                        if (k && k.startsWith(FH_APP_CFG.lsPrefix)) allKeys.push(k);
+                        if (k) allKeys.push(k);
                     }
-                    allKeys.forEach(k => { try { window.localStorage.removeItem(k); } catch (e) {} });
-                }
+                    allKeys.forEach(k => {
+                        if (k.startsWith('fh_offline_auth_v1_') ||
+                            k.startsWith('fh_session_active_v1_') ||
+                            k.startsWith('firebase:authUser') ||
+                            k.startsWith('firebase:redirectUser') ||
+                            k.startsWith('firebase:persistence') ||
+                            (k.startsWith('fh_lazy_sync_mode_') && k !== FH_LAZY_KEY)) {
+                            return;
+                        }
+                        try { window.localStorage.removeItem(k); } catch (e) {}
+                    });
+                } catch (e) { console.warn('localStorage sweep warning:', e); }
 
-                // 3. Clear IndexedDB local backup store (keeping offline login verifier)
+                // 3. Clear sessionStorage data keys (preserve reload guard)
+                try {
+                    const sKeys = [];
+                    for (let i = 0; i < window.sessionStorage.length; i++) {
+                        const k = window.sessionStorage.key(i);
+                        if (k && k !== 'fh_cache_clean_v14') sKeys.push(k);
+                    }
+                    sKeys.forEach(k => { try { window.sessionStorage.removeItem(k); } catch (e) {} });
+                } catch (e) {}
+
+                // 4. Clear IndexedDB local data (keeping offline auth verifier)
                 await idbClearDataPreservingAuth();
 
-                // 4. Reset in-memory state and enable selective on-demand download mode
+                // 5. Reset all in-memory state, timers, DOM lists, and enable selective on-demand download mode
                 if (typeof scanSessions === 'object' && scanSessions) {
                     Object.values(scanSessions).forEach(s => { if (s && s.timer) clearInterval(s.timer); });
                 }
-                if (typeof hideCountdownUI === 'function') {
-                    try { hideCountdownUI(); } catch (e) {}
-                }
+                try { if (typeof closeCam === 'function') closeCam(); } catch (e) {}
+                try { if (typeof hideCountdownUI === 'function') hideCountdownUI(); } catch (e) {}
+
                 students = [];
                 scanSessions = {};
+                if (typeof classScanDurations !== 'undefined') classScanDurations = {};
                 currentClass = null;
                 currentStudentId = null;
+                base64Image = null;
+                if (typeof editingStudentId !== 'undefined') editingStudentId = null;
+                exportContext = null;
+                confirmAction = null;
                 _autoOpened = true;
                 fhLoadedClasses = new Set();
                 fhLoadedDetails = new Set();
                 fhLoadedAttClasses = new Set();
                 fhLoadedMarkClasses = new Set();
                 fhLoadedHistoryClasses = new Set();
-                localStorage.setItem(FH_LAZY_KEY, '1');
+                fhLazyModeMemory = true;
+                try { localStorage.setItem(FH_LAZY_KEY, '1'); } catch (e) {}
 
-                cancelClearCachePrompt();
-                closeSettingsPage(true);
-                refreshVisibleViews();
-                showToastApp('Cache cleared — data will download per class or user');
+                ['class-students-container', 'student-id-card', 'attendance-table-body', 'history-list-container', 'history-table-container', 'updated-records-list', 'updated-records-detail'].forEach(domId => {
+                    const el = document.getElementById(domId);
+                    if (el) el.innerHTML = '';
+                });
+
+                try { cancelClearCachePrompt(); } catch (e) {}
+                try { closeSettingsPage(true); } catch (e) {}
+                try { refreshVisibleViews(); } catch (e) {}
+                showToastApp('All local data & cache cleared');
             } catch (e) {
                 console.warn('Clear cache error:', e);
                 showToastApp('Error clearing cache');
@@ -3162,6 +3253,7 @@
                 if (btn) { btn.disabled = false; btn.textContent = 'Clear'; }
             }
         }
+        window.confirmClearCache = confirmClearCache;
 
         // ---- Selective Lazy Cloud Fetchers (Never dump whole DB after Clear) ----
         function fhMergeStudentsIntoMemory(incomingList, preserveExistingFullDetails = true) {
@@ -3604,6 +3696,9 @@
                 if (FH_APP_CFG.isFre && Array.isArray(students) && students.length && localStorage.getItem('fh_student_index_seeded_v2') !== '1') {
                     fhSeedFreStudentIndexAndDetails(students).catch(() => {});
                 }
+                if (FH_APP_CFG.isFre && typeof queueRosterMirrorSync === 'function') {
+                    queueRosterMirrorSync();
+                }
             }
         }
 
@@ -3761,14 +3856,10 @@
         // Roster-only mirrors: send essential student identity fields to the
         // Mezmur and Education attendance apps. Attendance, marks and history
         // are NEVER copied from this app to either project.
-        const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex', 'attendanceGroup'];
+        const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex', 'attendanceGroup', 'startMark'];
         function getClass1to8Roster() {
             return (Array.isArray(students) ? students : [])
-                .filter(s => {
-                    const match = String(s.className || '').match(/\d+/);
-                    const n = match ? Number(match[0]) : 0;
-                    return n >= 1 && n <= 8;
-                })
+                .filter(s => s && s.id && !SAMPLE_STUDENT_IDS.includes(String(s.id)))
                 .map(s => Object.fromEntries(FH_ROSTER_FIELDS
                     .filter(key => s[key] !== undefined && s[key] !== null)
                     .map(key => [key, s[key]])));
@@ -3840,6 +3931,9 @@
             await Promise.all(fhRosterMirrors.map(async target => {
                 const api = await initRosterMirror(target);
                 if (!api) return;
+                if (api.auth && typeof api.auth.authStateReady === 'function') {
+                    try { await api.auth.authStateReady(); } catch (e) {}
+                }
                 if (api.auth && !api.auth.currentUser && fhSessionPassword) {
                     try { await api.signInWithEmailAndPassword(api.auth, FH_APP_CFG.loginEmail, fhSessionPassword); } catch (e) {}
                 }
@@ -3996,6 +4090,7 @@
                         clearCloudPending('pending_students_sync');
                         applyingRemote = false;
                         refreshVisibleViews();
+                        queueRosterMirrorSync();
                     }
                 } else if (students.length) {
                     pushStudentsToFirebase(); // empty cloud -> seed it with local data
@@ -4438,7 +4533,11 @@
 
         bindGlobalHandlers();
         restoreSession();
-        restoreLocalBackup().then(() => {
+        restoreLocalBackup().then(async () => {
+            try {
+                const lazyRec = await idbGet('__fh_lazy_sync_mode__');
+                if (lazyRec === '1') fhLazyModeMemory = true;
+            } catch (e) {}
             migrateLegacyLocalData();
             initFirebaseSync();
             if (!isLazyMode()) setTimeout(() => { if (typeof queueRosterMirrorSync === 'function') queueRosterMirrorSync(); }, 2500);
@@ -4446,8 +4545,8 @@
         initApp();
     </script>
 
-    <div id="pwa-tools" style="position:fixed;right:12px;bottom:12px;z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px Inter,Arial,sans-serif">
-      <button id="pwa-install" type="button" style="display:none;padding:9px 13px;border:0;border-radius:20px;background:#4f46e5;color:white;font-weight:700">Install App</button>
+    <div id="pwa-tools" style="position:fixed;right:12px;bottom:12px;z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px Inter,Arial,sans-serif;pointer-events:none">
+      <button id="pwa-install" type="button" style="display:none;padding:9px 13px;border:0;border-radius:20px;background:#4f46e5;color:white;font-weight:700;pointer-events:auto">Install App</button>
     </div>
     <script>
     (() => {
