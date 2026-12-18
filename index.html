@@ -226,7 +226,9 @@
 
     <div class="flex-1 overflow-y-auto relative w-full no-scrollbar pb-24" id="main-container">
         
-        <div id="view-class-root" class="app-view px-4 pt-2 pb-20 bg-transparent">
+        <div id="view-home-root" class="app-view px-4 pt-2 pb-20 bg-transparent"></div>
+
+        <div id="view-class-root" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
             <h2 class="text-lg font-bold mb-3 text-white tracking-tight">Classes</h2>
             <div class="cls-icon-grid" id="class-buttons-container"></div>
         </div>
@@ -389,7 +391,7 @@
 
         <div id="view-settings" class="app-view hidden px-4 pt-3 pb-24 bg-transparent">
             <div class="flex items-center mb-6">
-                <button type="button" onclick="closeSettingsPage()" class="p-2 -ml-2 text-gray-400 hover:text-white transition-colors" aria-label="Back">
+                <button type="button" onclick="closeSettingsPage(true)" class="p-2 -ml-2 text-gray-400 hover:text-white transition-colors" aria-label="Back">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                 </button>
                 <h2 class="text-xl font-bold text-white ml-2 tracking-tight">Settings</h2>
@@ -526,7 +528,7 @@
 
     <!-- Floating Bottom Navigation -->
     <div id="bottom-nav-bar" class="fixed bottom-6 left-0 w-full z-50 flex justify-center gap-4 sm:gap-6">
-        <button id="nav-class" onclick="switchNavTab('class')" class="w-14 h-14 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform">
+        <button id="nav-class" onclick="switchNavTab('class')" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
             <i class="fa-solid fa-chalkboard-user text-xl"></i>
         </button>
         <button id="nav-attendance" onclick="switchNavTab('attendance')" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
@@ -535,7 +537,7 @@
         <button id="nav-new" onclick="switchNavTab('new')" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
             <i class="fa-solid fa-user-plus text-xl"></i>
         </button>
-            <button id="nav-settings" onclick="openSettingsPage()" aria-label="Settings" title="Settings" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
+        <button id="nav-settings" onclick="switchNavTab('settings')" aria-label="Settings" title="Settings" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
             <i class="fa-solid fa-gear text-xl"></i>
         </button>
     </div>
@@ -552,8 +554,8 @@
         //   Edit the numbers below and save the file — that is the whole control.
         // ============================================================
         const ID_LOGO_DEFAULTS = {
-            front: { size: 28, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 }, // above Full Name
-            qr:    { size: 40, dx: 0, dy: 0 } // inside QR center
+            front: { size: 34, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 }, // above Full Name
+            qr:    { size: 48, dx: 0, dy: 0 } // inside QR center
         };
         // Logo position/size is controlled independently inside ID_LAYOUT (download) and ID_LAYOUT_preview (page/preview).
         function getLogoPos(mode, layout) {
@@ -583,8 +585,8 @@
             classNameText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             detailsText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", borderWidth: "3", borderColor: "#EdB200", borderStyle: "dotted", ringGap: "4px", marginTop: "35px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
-            logoAboveName: { size: 28, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
-            qrLogo: { size: 40, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
+            logoAboveName: { size: 34, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
+            qrLogo: { size: 48, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
             qrCode: { width: 180, height: 180, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
             emergencyText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelFontSize: "10px", marginTop: "0px", marginBottom: "0px", marginLeft: "-10px", marginRight: "0px" }
         };
@@ -600,8 +602,8 @@
             classNameText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "1px", marginBottom: "0px", marginLeft: "-15px", marginRight: "0px" },
             detailsText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "1px", marginBottom: "0px", marginLeft: "-15px", marginRight: "0px" },
             profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", borderWidth: "3", borderColor: "#EdB200", borderStyle: "dotted", ringGap: "4px", marginTop: "-45px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
-            logoAboveName: { size: 28, dx: 0, dy: 0, left: 8, right: 0, up: 0, down: 0 },
-            qrLogo: { size: 40, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
+            logoAboveName: { size: 34, dx: 0, dy: 0, left: 8, right: 0, up: 0, down: 0 },
+            qrLogo: { size: 48, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
             qrCode: { width: 180, height: 180, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
             emergencyText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelFontSize: "10px", marginTop: "0px", marginBottom: "0px", marginLeft: "-10px", marginRight: "0px" }
         };
@@ -723,10 +725,11 @@
                     </div>
                     <div style="flex:1;display:flex;align-items:center;justify-content:space-between;gap:${Math.round(16 * K)}px;margin-top:${Math.round(-12 * K)}px;padding:${Math.round(8 * K)}px;">
                         <div style="font-size: ${D.fontSize}; font-weight: ${D.fontWeight}; color: ${D.color}; margin-top: ${D.marginTop}; margin-bottom: ${D.marginBottom}; margin-left: ${D.marginLeft}; margin-right: ${D.marginRight}; padding: ${Math.round(8 * K)}px; flex: 1; line-height: 1.5;">
-                            ${row('Full Name / Class :', `${student.firstName || ''} ${student.lastName || ''}  |  Class: ${student.className || 'N/A'}`)}
+                            ${row('Full Name :', `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'N/A')}
                             ${row('Age :', student.age || 'N/A')}
                             ${row('Phone :', student.phone || 'N/A')}
                             ${row('Sex :', student.sex || 'N/A')}
+                            ${row('Class :', student.className || 'N/A', D)}
                         </div>
                         <div style="flex-shrink:0;">${idPhotoHTML(student, L, K)}</div>
                     </div>
@@ -783,14 +786,10 @@
         function showModal(title, message) { setTimeout(fhSyncBackHistory, 0); document.getElementById('modalTitle').innerText = title; document.getElementById('modalMessage').innerText = message; const modal = document.getElementById('customModal'); const content = document.getElementById('modalContent'); modal.classList.remove('hidden'); modal.classList.add('flex'); setTimeout(() => { content.classList.remove('scale-95'); content.classList.add('scale-100'); }, 10); }
         function hideModal() { const modal = document.getElementById('customModal'); const content = document.getElementById('modalContent'); content.classList.remove('scale-100'); content.classList.add('scale-95'); setTimeout(() => { modal.classList.remove('flex'); modal.classList.add('hidden'); }, 200); }
 
-        function initApp() { generateClassButtons(); switchNavTab('class'); autoOpenFirstStudentID(); }
-        // When the APK opens: go directly to the ID of the first student at the top of Class 1
-        let _autoOpened = false;
-        function autoOpenFirstStudentID() {
-            if (_autoOpened || isLazyMode()) return;
-            const list = classStudentsOf(1);
-            if (list.length) { _autoOpened = true; openStudentDetail(list[0].id); }
-        }
+        function initApp() { generateClassButtons(); showView('home-root'); switchNavTabVisualOnly(''); }
+        // Start on empty home page instead of auto-opening a student ID
+        let _autoOpened = true;
+        function autoOpenFirstStudentID() { return; }
         function backFromStudentDetail() {
             if (currentStudentId) {
                 const st = students.find(s => s.id === currentStudentId);
@@ -800,13 +799,28 @@
             showView('class-root');
         }
         function switchNavTab(tabName) { 
+            const activeView = [...document.querySelectorAll('.app-view')].find(v => !v.classList.contains('hidden'));
+            const activeId = activeView ? activeView.id : '';
+            const isTabActive =
+                (tabName === 'settings' && activeId === 'view-settings') ||
+                (tabName === 'class' && ['view-class-root', 'view-class-list', 'view-student-detail'].includes(activeId)) ||
+                (tabName === 'attendance' && ['view-attendance-root', 'view-attendance-list'].includes(activeId)) ||
+                (tabName === 'new' && activeId === 'view-new-root');
+            if (isTabActive) {
+                if (tabName === 'new' && typeof editingStudentId !== 'undefined' && editingStudentId) {
+                    editingStudentId = null;
+                    base64Image = null;
+                    const h2 = document.querySelector('#view-new-root h2');
+                    if (h2) h2.innerText = 'Register';
+                    const cancelBtn = document.getElementById('edit-cancel-btn');
+                    if (cancelBtn) cancelBtn.classList.add('hidden');
+                }
+                showView('home-root');
+                switchNavTabVisualOnly('');
+                return;
+            }
             if (tabName === 'settings') { openSettingsPage(); return; }
-            Object.keys(navBtns).forEach(key => { 
-                const btn = navBtns[key]; 
-                if (!btn) return;
-                if (key === tabName) btn.className = "w-14 h-14 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform"; 
-                else btn.className = "w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform"; 
-            }); 
+            switchNavTabVisualOnly(tabName);
             if (tabName === 'class') showView('class-root'); 
             if (tabName === 'attendance') { backToAttendanceModes(); showView('attendance-root'); } 
             if (tabName === 'new') { if (!editingStudentId) restoreAttendanceGroupSelection(''); showView('new-root'); goToStep(1); } 
@@ -816,7 +830,8 @@
             const target = document.getElementById('view-' + viewId);
             if (target) { target.classList.remove('hidden'); target.classList.add('fade-in'); document.getElementById('main-container').scrollTop = 0; }
             const navBar = document.getElementById('bottom-nav-bar');
-            if (navBar) navBar.classList.toggle('hidden', viewId === 'settings');
+            if (navBar) navBar.classList.remove('hidden');
+            if (viewId === 'home-root') switchNavTabVisualOnly('');
             setTimeout(fhSyncBackHistory, 0);
         }
         function generateClassButtons() {
@@ -2056,10 +2071,11 @@
                 // LEFT: all fields (Full Name, Age, Phone, Sex, Class) —
                 // RIGHT: circular photo with a dotted yellow ring (yellow line dot circle).
                 const rows = [
-                    ['Full Name / Class :', `${student.firstName || ''} ${student.lastName || ''}  |  Class: ${student.className || 'N/A'}`.trim(), L.detailsText],
+                    ['Full Name :', `${student.firstName || ''} ${student.lastName || ''}`.trim() || 'N/A', L.detailsText],
                     ['Age :', student.age || 'N/A', L.detailsText],
                     ['Phone :', student.phone || 'N/A', L.detailsText],
-                    ['Sex :', student.sex || 'N/A', L.detailsText]
+                    ['Sex :', student.sex || 'N/A', L.detailsText],
+                    ['Class :', student.className || 'N/A', L.detailsText]
                 ];
                 const rowGap = 4 * S;
                 const rowMetrics = rows.map(r => {
@@ -2663,7 +2679,7 @@
             loginEmail: "FreHaymanot@gmail.com",
             fbRoot: "",
             lsPrefix: "",
-            homeView: "class-root",
+            homeView: "home-root",
             isFre: true
         };
 
@@ -3091,22 +3107,11 @@
             if (typeof switchNavTabVisualOnly === 'function') switchNavTabVisualOnly('settings');
         }
 
-        function closeSettingsPage(forceHome = false) {
-            const target = forceHome ? FH_APP_CFG.homeView : (fhLastNonSettingsView || FH_APP_CFG.homeView);
-            if (target === 'attendance-root' && !forceHome) {
-                if (fhLastNonSettingsPickerOpen) {
-                    const actions = document.getElementById('attendance-mode-actions');
-                    const picker = document.getElementById('attendance-class-picker');
-                    if (actions) actions.classList.add('hidden');
-                    if (picker) picker.classList.remove('hidden');
-                } else if (typeof backToAttendanceModes === 'function') {
-                    backToAttendanceModes();
-                }
-            }
+        function closeSettingsPage(forceHome = true) {
+            const target = 'home-root';
             showView(target);
             if (typeof switchNavTabVisualOnly === 'function') {
-                const tab = target.startsWith('attendance') ? 'attendance' : (target.startsWith('new') ? 'new' : 'class');
-                switchNavTabVisualOnly(tab);
+                switchNavTabVisualOnly('');
             }
         }
 
@@ -3515,13 +3520,7 @@
             if (!active) return false;
             const id = active.id;
             if (id === 'view-settings') return true;
-            if (FH_APP_CFG.isFre) {
-                if (id !== 'view-class-root') return true;
-            } else {
-                if (id !== 'view-attendance-root') return true;
-                const picker = document.getElementById('attendance-class-picker');
-                if (picker && !picker.classList.contains('hidden')) return true;
-            }
+            if (id !== 'view-home-root') return true;
             return false;
         }
 
@@ -3611,7 +3610,7 @@
             const id = active.id;
 
             if (id === 'view-settings') {
-                closeSettingsPage(false);
+                closeSettingsPage(true);
                 return true;
             }
             if (id === 'view-student-detail') {
@@ -3620,6 +3619,10 @@
             }
             if (id === 'view-class-list') {
                 showView('class-root');
+                return true;
+            }
+            if (id === 'view-class-root') {
+                showView('home-root');
                 return true;
             }
             if (id === 'view-attendance-list') {
@@ -3641,11 +3644,8 @@
                     backToAttendanceModes();
                     return true;
                 }
-                if (FH_APP_CFG.isFre) {
-                    switchNavTab('class');
-                    return true;
-                }
-                return false;
+                showView('home-root');
+                return true;
             }
             if (id === 'view-new-root') {
                 const step2 = document.getElementById('form-step-2');
@@ -3657,7 +3657,7 @@
                     cancelEditStudent();
                     return true;
                 }
-                switchNavTab('class');
+                showView('home-root');
                 return true;
             }
             return false;
