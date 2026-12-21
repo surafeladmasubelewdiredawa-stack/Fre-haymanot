@@ -8,183 +8,558 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Fre Haymanot</title>
     <link rel="manifest" href="manifest.webmanifest">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#080c14">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body { 
-            font-family: 'Inter', sans-serif;
+        :root {
+            --apk-bg: #080c14;
+            --apk-surface: #0f1623;
+            --apk-surface-2: #151e2e;
+            --apk-border: rgba(255, 255, 255, 0.08);
+            --apk-border-strong: rgba(255, 255, 255, 0.14);
+            --apk-accent: #6366f1;
+            --apk-accent-deep: #4f46e5;
+            --apk-text: #f8fafc;
+            --apk-muted: #94a3b8;
+            --apk-ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             -webkit-tap-highlight-color: transparent;
-            background-color: #0f172a;
-            background-image: 
-                radial-gradient(at 0% 0%, hsl(225, 60%, 12%) 0px, transparent 50%),
-                radial-gradient(at 100% 0%, hsl(280, 60%, 12%) 0px, transparent 50%),
-                radial-gradient(at 100% 100%, hsl(210, 60%, 12%) 0px, transparent 50%),
-                radial-gradient(at 0% 100%, hsl(0, 60%, 12%) 0px, transparent 50%);
+            -webkit-touch-callout: none;
+            overscroll-behavior-y: contain;
+            background-color: var(--apk-bg);
+            background-image:
+                radial-gradient(ellipse 90% 42% at 50% -10%, rgba(79, 70, 229, 0.18), transparent 70%),
+                radial-gradient(ellipse 70% 35% at 85% 105%, rgba(16, 185, 129, 0.07), transparent 65%);
             background-attachment: fixed;
-            color: #f3f4f6;
-            /* ለስልክ ስክሪን ሙሉ ስፋት እና ቁመት */
+            color: var(--apk-text);
             height: 100dvh;
             width: 100vw;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+            padding-top: env(safe-area-inset-top);
+        }
+        button, nav, summary, .apk-appbar, .att-toolbar, .cls-icon-btn {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .tabular-nums, .att-table td, .att-countdown, #cam-countdown {
+            font-variant-numeric: tabular-nums;
         }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        .fade-in { animation: fadeIn 0.2s ease-out forwards; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.18s var(--apk-ease) forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-        /* ===== Friday-style Attendance Toolbar ===== */
-        .att-toolbar{display:flex;align-items:flex-start;justify-content:space-around;gap:2px;width:100%;margin:4px 0 10px;padding:0 2px;box-sizing:border-box}
-        .fri-btn{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;border:none;display:flex;align-items:center;justify-content:center;font-size:19px;cursor:pointer;box-shadow:0 4px 12px rgba(79,70,229,.45);transition:all .2s;flex-shrink:0}
-        .fri-btn:active{transform:scale(.92)}
-        .fri-btn.running{background:#b71c1c;color:#fff;box-shadow:0 0 15px rgba(183,28,28,.6)}
-        .fri-btn.small{width:48px;height:48px;font-size:16px}
-        .fri-btn-col{display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;gap:5px}
-        .fri-btn-label{font-size:.65rem;color:#9ca3af;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
-        .att-countdown{display:none;align-items:center;gap:5px;font-size:20px;font-weight:800;color:#a5b4fc;margin:0 0 0 auto;background:rgba(79,70,229,.18);border:1px solid rgba(129,140,248,.35);padding:4px 12px;border-radius:999px;text-shadow:0 2px 10px rgba(0,0,0,.5)}
-        .att-countdown.active{display:flex}
-        .att-countdown-min{font-size:.62rem;font-weight:700;color:#9ca3af;text-transform:uppercase;letter-spacing:.06em}
-        #cam-countdown{position:absolute;top:18px;left:0;text-align:left;padding-left:16px;font-size:54px;font-weight:800;color:#a5b4fc;z-index:15;display:none;text-shadow:0 2px 12px rgba(0,0,0,.85);pointer-events:none}
-        #cam-countdown.active{display:block}
-        .att-countdown.warning,#cam-countdown.warning{color:#ff4d4d;animation:cdPulse 1s infinite}
-        @keyframes cdPulse{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+        /* ===== Native Android APK Top App Bar & Surfaces ===== */
+        .apk-appbar {
+            position: sticky;
+            top: 0;
+            z-index: 45;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 56px;
+            margin: 0 -16px 14px;
+            padding: 8px 16px;
+            background: rgba(8, 12, 20, 0.88);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--apk-border);
+        }
+        .apk-appbar.edge-tight { margin: 0 -8px 14px; padding: 8px 12px; }
+        .apk-appbar-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.015em;
+            color: #f8fafc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .apk-back-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--apk-border);
+            color: #e2e8f0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: background 0.15s var(--apk-ease), transform 0.15s var(--apk-ease);
+        }
+        .apk-back-btn:active { transform: scale(0.93); background: rgba(255, 255, 255, 0.12); }
 
-        /* ===== Friday-style Modals ===== */
-        .fri-modal{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:200;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px)}
-        .fri-modal.active{display:flex}
-        .fri-modal-box{background:#111;padding:24px;border-radius:16px;width:90%;max-width:420px;box-shadow:0 10px 30px rgba(0,0,0,.6);border:1px solid #333;animation:popIn .25s cubic-bezier(.175,.885,.32,1.275)}
-        .fri-modal-box h3{color:#e5e7eb;margin-bottom:16px;font-size:1.15rem;text-align:center}
-        .fri-modal-box input{width:100%;padding:12px 14px;border:none;border-radius:8px;background:#1f2937;color:#f3f4f6;font-size:1rem;box-sizing:border-box}
-        .fri-modal-btns{display:flex;gap:12px;margin-top:16px}
-        .fri-modal-btn{flex:1;padding:12px;border:none;border-radius:8px;font-weight:600;cursor:pointer;font-size:1rem}
-        .fri-btn-primary{background:#4f46e5;color:#fff}
-        .fri-btn-primary:hover{background:#4338ca}
-        .fri-btn-cancel{background:#374151;color:#e5e7eb}
-        .fri-x{background:none;border:none;color:#aaa;font-size:1.6rem;cursor:pointer}
-        @keyframes popIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+        .apk-surface {
+            background: var(--apk-surface);
+            border: 1px solid var(--apk-border);
+            border-radius: 20px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        }
+        .apk-input {
+            width: 100%;
+            min-height: 48px;
+            background: #111927;
+            border: 1px solid var(--apk-border-strong);
+            border-radius: 14px;
+            padding: 12px 14px;
+            color: #f8fafc;
+            font-size: 0.94rem;
+            transition: border-color 0.15s var(--apk-ease), box-shadow 0.15s var(--apk-ease);
+            outline: none;
+        }
+        .apk-input:focus {
+            border-color: var(--apk-accent);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        }
+
+        /* ===== Bottom Navigation (matches Archive / Download .fri-btn style) ===== */
+        #bottom-nav-bar {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 50;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 14px;
+            padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+            pointer-events: none;
+        }
+        #bottom-nav-bar.hidden { display: none !important; }
+        .apk-nav-item {
+            flex: 0 0 56px;
+            min-width: 0;
+            background: transparent;
+            border: 0;
+            padding: 0;
+            color: #94a3b8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            cursor: pointer;
+            pointer-events: auto;
+            -webkit-tap-highlight-color: transparent;
+            transition: color 0.15s var(--apk-ease), transform 0.15s var(--apk-ease);
+        }
+        .apk-nav-item:active { transform: scale(0.92); }
+        .apk-nav-pill {
+            width: 48px;
+            height: 48px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            background: rgba(99, 102, 241, 0.16);
+            color: #c7d2fe;
+            border: 1px solid rgba(129, 140, 248, 0.28);
+            box-shadow: none;
+            transition: background 0.15s var(--apk-ease), color 0.15s var(--apk-ease), border-color 0.15s var(--apk-ease), box-shadow 0.15s var(--apk-ease), transform 0.15s var(--apk-ease);
+        }
+        .apk-nav-item:active .apk-nav-pill {
+            background: rgba(99, 102, 241, 0.28);
+        }
+        .apk-nav-label {
+            font-size: 0.63rem;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+            line-height: 1.1;
+            white-space: nowrap;
+            text-align: center;
+            color: #94a3b8;
+        }
+        .apk-nav-item.active .apk-nav-label { color: #c7d2fe; font-weight: 700; }
+        .apk-nav-item.active .apk-nav-pill {
+            background: rgba(99, 102, 241, 0.34);
+            border-color: rgba(129, 140, 248, 0.72);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(79, 70, 229, 0.32);
+        }
+
+        /* ===== Native Action Strip (Attendance Toolbar) ===== */
+        .att-toolbar {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 4px;
+            width: 100%;
+            margin: 2px 0 12px;
+            padding: 10px 6px;
+            background: var(--apk-surface);
+            border: 1px solid var(--apk-border);
+            border-radius: 18px;
+            box-sizing: border-box;
+        }
+        .fri-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 14px;
+            background: rgba(99, 102, 241, 0.16);
+            color: #c7d2fe;
+            border: 1px solid rgba(129, 140, 248, 0.28);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 17px;
+            cursor: pointer;
+            transition: transform 0.15s var(--apk-ease), background 0.15s var(--apk-ease);
+            flex-shrink: 0;
+        }
+        .fri-btn:active { transform: scale(0.92); background: rgba(99, 102, 241, 0.28); }
+        .fri-btn.running {
+            background: #dc2626;
+            color: #fff;
+            border-color: #f87171;
+            box-shadow: 0 0 16px rgba(220, 38, 38, 0.48);
+        }
+        .fri-btn.small { width: 44px; height: 44px; font-size: 16px; }
+        .fri-btn-col { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 5px; }
+        .fri-btn-label { font-size: 0.63rem; color: #94a3b8; font-weight: 600; letter-spacing: 0.01em; text-align: center; line-height: 1.1; }
+        .att-countdown {
+            display: none;
+            align-items: center;
+            gap: 5px;
+            font-size: 15px;
+            font-weight: 700;
+            color: #c7d2fe;
+            margin: 0 0 0 auto;
+            background: rgba(79, 70, 229, 0.18);
+            border: 1px solid rgba(129, 140, 248, 0.32);
+            padding: 5px 11px;
+            border-radius: 12px;
+        }
+        .att-countdown.active { display: flex; }
+        .att-countdown-min { font-size: 0.62rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+        #cam-countdown {
+            position: absolute;
+            top: calc(18px + env(safe-area-inset-top));
+            left: 0;
+            text-align: left;
+            padding-left: 18px;
+            font-size: 46px;
+            font-weight: 800;
+            color: #c7d2fe;
+            z-index: 15;
+            display: none;
+            text-shadow: 0 4px 16px rgba(0, 0, 0, 0.85);
+            pointer-events: none;
+        }
+        #cam-countdown.active { display: block; }
+        .att-countdown.warning, #cam-countdown.warning { color: #f87171; animation: cdPulse 1s infinite; }
+        @keyframes cdPulse { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+        /* ===== Native APK Dialogs & Sheets ===== */
+        .fri-modal { position: fixed; inset: 0; background: rgba(4, 7, 14, 0.84); z-index: 200; display: none; align-items: center; justify-content: center; backdrop-filter: blur(8px); }
+        .fri-modal.active { display: flex; }
+        .fri-modal-box {
+            background: #111827;
+            padding: 22px;
+            border-radius: 22px;
+            width: 92%;
+            max-width: 420px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+            border: 1px solid var(--apk-border-strong);
+            animation: popIn 0.2s var(--apk-ease);
+        }
+        .fri-modal-box h3 { color: #f8fafc; margin-bottom: 14px; font-size: 1.08rem; font-weight: 700; text-align: center; }
+        .fri-modal-box input {
+            width: 100%;
+            min-height: 46px;
+            padding: 11px 14px;
+            border: 1px solid var(--apk-border-strong);
+            border-radius: 12px;
+            background: #0b111d;
+            color: #f8fafc;
+            font-size: 0.95rem;
+            box-sizing: border-box;
+            outline: none;
+        }
+        .fri-modal-box input:focus { border-color: var(--apk-accent); }
+        .fri-modal-btns { display: flex; gap: 10px; margin-top: 16px; }
+        .fri-modal-btn { flex: 1; min-height: 44px; padding: 11px; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; font-size: 0.95rem; transition: transform 0.14s var(--apk-ease); }
+        .fri-modal-btn:active { transform: scale(0.97); }
+        .fri-btn-primary { background: var(--apk-accent-deep); color: #fff; }
+        .fri-btn-primary:hover { background: #4338ca; }
+        .fri-btn-cancel { background: #1e293b; color: #e2e8f0; border: 1px solid var(--apk-border); }
+        .fri-x { background: none; border: none; color: #94a3b8; font-size: 1.6rem; cursor: pointer; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; }
+        @keyframes popIn { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
 
         /* ===== History ===== */
-        .history-list{flex:1;overflow-y:auto;margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-content:start}
-        .history-item{background:#1a1a1a;border:1px solid #333;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
-        .history-item:hover{border-color:#6366f1}
-        .history-item-title{color:#fff;font-weight:600;font-size:.95rem;word-break:break-word}
-        .history-item-meta{color:#9ca3af;font-size:.72rem}
-        .history-item-count{color:#a5b4fc;font-size:.85rem;font-weight:600}
-        .history-item-actions{display:flex;gap:8px;margin-top:8px}
-        .history-action-btn{flex:1;padding:7px;border-radius:6px;border:none;cursor:pointer;font-size:.78rem;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px}
-        .h-view{background:#374151;color:#fff}
-        .h-download{background:#4f46e5;color:#fff}
-        .h-delete{background:#b71c1c;color:#fff}
-        .fri-clear-btn{background:#4f46e5;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:600;font-size:.85rem;cursor:pointer;display:flex;align-items:center;gap:8px}
-        .fri-clear-btn.hidden{display:none}
+        .history-list { flex: 1; overflow-y: auto; margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; align-content: start; }
+        .history-item { background: #0f1623; border: 1px solid var(--apk-border); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+        .history-item:hover { border-color: rgba(99, 102, 241, 0.5); }
+        .history-item-title { color: #f8fafc; font-weight: 700; font-size: 0.94rem; word-break: break-word; }
+        .history-item-meta { color: #94a3b8; font-size: 0.74rem; }
+        .history-item-count { color: #a5b4fc; font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .history-item-actions { display: flex; gap: 8px; margin-top: 8px; }
+        .history-action-btn { flex: 1; min-height: 36px; padding: 7px; border-radius: 10px; border: none; cursor: pointer; font-size: 0.78rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 5px; }
+        .h-view { background: #1e293b; color: #f1f5f9; }
+        .h-download { background: #4f46e5; color: #fff; }
+        .h-delete { background: #991b1b; color: #fff; }
+        .fri-clear-btn { background: #4f46e5; color: #fff; border: none; padding: 8px 14px; border-radius: 10px; font-weight: 600; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; gap: 7px; }
+        .fri-clear-btn.hidden { display: none; }
 
-        /* ===== Class Icon Column (one class per row, stacked downward) ===== */
-        .cls-icon-grid{display:flex;flex-direction:column;gap:12px;padding:2px 0}
-        .cls-icon-btn{display:flex;flex-direction:row;align-items:center;gap:14px;width:100%;background:rgba(31,41,55,.6);backdrop-filter:blur(8px);border:1px solid #374151;border-radius:16px;padding:10px 14px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:background .15s}
-        .cls-icon-btn:active{background:rgba(55,65,81,.7)}
-        .cls-icon-circle{width:44px;height:44px;flex-shrink:0;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;font-size:1.05rem;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(79,70,229,.45);border:1px solid rgba(255,255,255,.18)}
-        .cls-icon-btn:active .cls-icon-circle{transform:scale(.92)}
-        .cls-icon-label{font-size:.95rem;font-weight:700;color:#e5e7eb;letter-spacing:.02em}
-        .cls-icon-arrow{margin-left:auto;color:#9ca3af;flex-shrink:0}
+        /* ===== Native Android Class & Group List Rows ===== */
+        .cls-icon-grid { display: flex; flex-direction: column; gap: 10px; padding: 2px 0; }
+        .cls-icon-btn {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            min-height: 60px;
+            background: var(--apk-surface);
+            border: 1px solid var(--apk-border);
+            border-radius: 16px;
+            padding: 10px 14px;
+            cursor: pointer;
+            transition: background 0.15s var(--apk-ease), transform 0.15s var(--apk-ease), border-color 0.15s var(--apk-ease);
+        }
+        .cls-icon-btn:active { background: var(--apk-surface-2); transform: scale(0.985); border-color: rgba(99, 102, 241, 0.35); }
+        .cls-icon-circle {
+            width: 40px;
+            height: 40px;
+            flex-shrink: 0;
+            border-radius: 12px;
+            background: rgba(99, 102, 241, 0.16);
+            color: #a5b4fc;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(129, 140, 248, 0.25);
+        }
+        .cls-icon-label { font-size: 0.95rem; font-weight: 600; color: #f1f5f9; letter-spacing: -0.01em; }
+        .cls-icon-arrow { margin-left: auto; color: #64748b; flex-shrink: 0; }
 
-        /* ===== App Toast ===== */
-        #app-toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:rgba(31,41,55,.95);color:#fff;padding:12px 24px;border-radius:12px;font-weight:600;font-size:1rem;opacity:0;visibility:hidden;transition:.3s;z-index:1000010;border:1px solid rgba(255,255,255,.1);pointer-events:none;text-align:center;max-width:90vw}
-        #app-toast.show{opacity:1;visibility:visible}
+        /* ===== Snackbar App Toast ===== */
+        #app-toast {
+            position: fixed;
+            bottom: calc(84px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%) translateY(6px);
+            background: #1e293b;
+            color: #f8fafc;
+            padding: 11px 18px;
+            border-radius: 14px;
+            font-weight: 600;
+            font-size: 0.88rem;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s var(--apk-ease), transform 0.2s var(--apk-ease), visibility 0.2s;
+            z-index: 1000010;
+            border: 1px solid var(--apk-border-strong);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            text-align: center;
+            max-width: 90vw;
+        }
+        #app-toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
 
         /* ===== ID Card Fallback Design (used when idfront/idback.png are missing) ===== */
-        .id-tpl-card.no-template{background:linear-gradient(180deg,#ffffff 0%,#eef2ff 100%);aspect-ratio:1.6/1;}
-        .id-tpl-card.no-template::before{content:'';position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,#1e3a8a,#4f46e5,#9333ea);}
+        .id-tpl-card.no-template { background: linear-gradient(180deg, #ffffff 0%, #eef2ff 100%); aspect-ratio: 1.6/1; }
+        .id-tpl-card.no-template::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 6px; background: linear-gradient(90deg, #1e3a8a, #4f46e5, #9333ea); }
 
         /* Attendance Table Dark Structure */
-        .att-table-container{width:100%;overflow:auto;max-height:65vh;background:transparent;border-radius:16px;border:1px solid rgba(255,255,255,0.1);box-shadow:0 4px 15px rgba(0,0,0,0.2)}
-        .att-table{width:max-content;min-width:100%;border-collapse:collapse;color:#e5e7eb;table-layout:fixed;background:transparent}
-        .att-table th, .att-table td{padding:12px 10px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.9rem}
-        .att-table th{background:transparent;position:sticky;top:0;font-weight:600;color:#e5e7eb;border-bottom:2px solid #374151;z-index:50}
-        .att-table th:nth-child(1), .att-table td:nth-child(1){width:40px}
-        .att-table th:nth-child(2), .att-table td:nth-child(2){width:180px;text-align:left;padding-left:15px;position:sticky;left:0;background-color:rgba(17,24,39,0.85);backdrop-filter:blur(8px);z-index:40;border-right:2px solid #374151}
-        .att-table th:nth-child(2){background-color:rgba(17,24,39,0.95);z-index:60}
-        .att-table th:nth-child(3), .att-table td:nth-child(3){width:60px}
-        .att-table th:nth-child(30), .att-table td:nth-child(30){width:50px;font-weight:bold;color:#a5b4fc}
-        .att-table th:nth-child(31), .att-table td:nth-child(31){width:50px;font-weight:bold;color:#a5b4fc}
-        .att-table tr:hover{background:rgba(255,255,255,0.05)}
-        .att-table td:nth-child(2):hover{background-color:rgba(255,255,255,0.05)!important}
-        .att-table td.att-mark-cell{cursor:pointer;min-width:42px}
-        .att-table td.att-mark-cell:active{background:rgba(99,102,241,.22)}
+        .att-table-container { width: 100%; overflow: auto; max-height: 64vh; background: #0c121d; border-radius: 18px; border: 1px solid var(--apk-border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+        .att-table { width: max-content; min-width: 100%; border-collapse: collapse; color: #e2e8f0; table-layout: fixed; background: transparent; }
+        .att-table th, .att-table td { padding: 11px 9px; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, 0.07); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.86rem; }
+        .att-table th { background: #111827; position: sticky; top: 0; font-weight: 700; color: #cbd5e1; border-bottom: 1px solid rgba(255, 255, 255, 0.14); z-index: 50; }
+        .att-table th:nth-child(1), .att-table td:nth-child(1) { width: 40px; }
+        .att-table th:nth-child(2), .att-table td:nth-child(2) { width: 180px; text-align: left; padding-left: 14px; position: sticky; left: 0; background-color: rgba(15, 22, 35, 0.96); backdrop-filter: blur(8px); z-index: 40; border-right: 1px solid rgba(255, 255, 255, 0.12); }
+        .att-table th:nth-child(2) { background-color: #111827; z-index: 60; }
+        .att-table th:nth-child(3), .att-table td:nth-child(3) { width: 60px; }
+        .att-table th:nth-child(30), .att-table td:nth-child(30) { width: 50px; font-weight: 700; color: #a5b4fc; }
+        .att-table th:nth-child(31), .att-table td:nth-child(31) { width: 50px; font-weight: 700; color: #a5b4fc; }
+        .att-table tr:hover { background: rgba(255, 255, 255, 0.03); }
+        .att-table td.att-mark-cell { cursor: pointer; min-width: 42px; }
+        .att-table td.att-mark-cell:active { background: rgba(99, 102, 241, 0.22); }
 
-        .class-choice{min-height:38px;border:1px solid #4b5563;border-radius:9px;background:#1f2937;color:#f9fafb;font-size:13px;font-weight:700;cursor:pointer}
-        .class-choice:active,.class-choice:focus{background:#4f46e5;border-color:#818cf8;outline:none}
+        .class-choice {
+            min-height: 44px;
+            border: 1px solid var(--apk-border-strong);
+            border-radius: 12px;
+            background: #131b2b;
+            color: #f1f5f9;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.14s var(--apk-ease), border-color 0.14s var(--apk-ease), transform 0.12s var(--apk-ease);
+        }
+        .class-choice:active, .class-choice:focus { background: #4f46e5; border-color: #818cf8; outline: none; transform: scale(0.97); }
 
         /* Camera Scanner Style */
-        #camera-modal{position:fixed;inset:0;background:#000;z-index:1200;display:none;flex-direction:column}
-        #camera-modal.active{display:flex}
-        #camera-feed{flex:1;width:100%;height:100%;object-fit:cover}
-        .cam-close-btn{position:absolute;top:20px;right:20px;width:50px;height:50px;background:rgba(255,255,255,0.2);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,0.3);border-radius:50%;font-size:24px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.3);z-index:10;transition:background .2s}
-        .cam-action-btn{width:70px;height:70px;background:rgba(255,255,255,0.2);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,0.3);border-radius:50%;font-size:24px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 8px rgba(0,0,0,.3);transition:.2s}
-        .cam-action-btn:hover, .cam-close-btn:hover{background:rgba(255,255,255,0.35);transform:translateY(-2px)}
-        #cam-toast{position:absolute;top:42%;left:50%;transform:translateX(-50%);background:rgba(31,41,55,0.95);color:#fff;padding:15px 30px;border-radius:12px;box-shadow:0 5px 15px rgba(0,0,0,.5);font-size:1.1rem;font-weight:600;opacity:0;visibility:hidden;transition:.3s;text-align:center;pointer-events:none;z-index:20;border:1px solid rgba(255,255,255,0.1);max-width:90vw}
-        #cam-toast.show{opacity:1;visibility:visible}
-        /* ===== ID template cards — FIXED design sizes, never reflow.
-           DOWNLOAD canvas : 768x480, drawn with the independent ID_LAYOUT download spec (scale 2).
-           PAGE display    : ID_PAGE_LAYOUT (ID_LAYOUT_preview scaled by ID_PAGE_K) —
-                             a separate code; K=1 → full-size 368x230 on the page,
-                             then scaled down only as much as the screen needs.
-           PREVIEW overlay : full-size ID_LAYOUT_preview view (368x230) before download.
-           Every element (QR, photo, texts) is anchored to the same relative spot
-           in all three; each stack is scaled UNIFORMLY (transform: scale) to fit
-           any screen size / zoom level. ===== */
-        .id-tpl-card{position:relative;width:368px;height:230px;max-width:none;flex-shrink:0;overflow:hidden}
-        .id-tpl-card > img{width:100% !important;height:100% !important;object-fit:cover;display:block}
-        /* Page display stack (FULL-size cards, same uniform-scale mechanism) */
-        .id-display-holder{position:relative;width:100%;display:flex;justify-content:center;overflow:hidden;padding:3px}
-        .id-display-viewport{position:relative;flex:none;overflow:hidden;touch-action:pan-y;transform-origin:top center;will-change:transform}
-        .id-display-stack{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;transform:translateX(0);transition:transform .24s ease;will-change:transform}
-        .id-page-indicator{font-size:11px;color:#9ca3af;text-align:center;margin-top:6px;letter-spacing:.08em;font-weight:700}
+        #camera-modal { position: fixed; inset: 0; background: #000; z-index: 1200; display: none; flex-direction: column; }
+        #camera-modal.active { display: flex; }
+        #camera-feed { flex: 1; width: 100%; height: 100%; object-fit: cover; }
+        .cam-close-btn {
+            position: absolute;
+            top: calc(18px + env(safe-area-inset-top));
+            right: 18px;
+            width: 48px;
+            height: 48px;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            z-index: 10;
+            transition: transform 0.16s var(--apk-ease), background 0.16s;
+        }
+        .cam-action-btn {
+            width: 64px;
+            height: 64px;
+            background: rgba(15, 23, 42, 0.68);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.26);
+            border-radius: 50%;
+            font-size: 22px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            transition: transform 0.16s var(--apk-ease), background 0.16s;
+        }
+        .cam-action-btn:active, .cam-close-btn:active { transform: scale(0.92); background: rgba(99, 102, 241, 0.45); }
+        #cam-toast { position: absolute; top: 42%; left: 50%; transform: translateX(-50%); background: rgba(15, 22, 35, 0.94); color: #fff; padding: 14px 26px; border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); font-size: 1rem; font-weight: 600; opacity: 0; visibility: hidden; transition: 0.25s; text-align: center; pointer-events: none; z-index: 20; border: 1px solid rgba(255, 255, 255, 0.14); max-width: 90vw; }
+        #cam-toast.show { opacity: 1; visibility: visible; }
 
-        /* ID Preview overlay (display before download) — same fixed-size cards */
-        #id-preview-overlay{position:fixed;inset:0;z-index:210;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.8);overflow:hidden}
-        #id-preview-overlay.active{display:flex}
-        #id-preview-overlay .overlay-bg{position:absolute;inset:0;background:rgba(0,0,0,.8);animation:idpFade .3s ease-out both}
-        @keyframes idpFade{from{opacity:0}to{opacity:1}}
-        .idp-content{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:92vw;animation:popIn .3s cubic-bezier(.22,1,.36,1) both}
-        .idp-cards-holder{position:relative;width:100%;display:flex;justify-content:center}
-        .idp-scale-wrap{display:flex;flex-direction:column;gap:14px;transform-origin:top center;will-change:transform}
-        .idp-actions{display:flex;gap:12px}
-        .idp-btn{padding:10px 20px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#f0ece4;font-size:.85rem;font-weight:500;cursor:pointer;transition:all .25s;display:flex;align-items:center;gap:8px;-webkit-tap-highlight-color:transparent}
-        .idp-btn:hover{background:rgba(255,255,255,.15)}
-        .idp-btn:active{transform:scale(.97)}
-        .idp-btn-next{background:linear-gradient(135deg,#d4a03c,#b8882e);border-color:#d4a03c;color:#fff}
-        .idp-btn-next:hover{box-shadow:0 0 20px rgba(212,160,60,.35);transform:translateY(-2px)}
-    
-        #updated-records-modal.fri-modal{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:#080d1b!important}
-        #updated-records-modal .fri-modal-content{width:100%!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;margin:0!important;padding:18px!important;overflow-y:auto!important;box-sizing:border-box}
-        .id-layout-settings{width:100%;margin-top:14px;border:1px solid rgba(148,163,184,.28);border-radius:14px;background:rgba(15,23,42,.72);padding:12px}
-        .id-layout-settings summary{cursor:pointer;font-weight:700;color:#f8fafc;list-style:none;display:flex;align-items:center;justify-content:space-between}
-        .id-layout-settings summary::-webkit-details-marker{display:none}
-        .id-layout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-        .id-layout-field{min-width:0}
-        .id-layout-field label{display:block;font-size:11px;color:#cbd5e1;margin-bottom:4px;overflow-wrap:anywhere}
-        .id-layout-field input{width:100%;min-width:0;background:#0b1220;border:1px solid #475569;border-radius:7px;padding:8px;color:#fff;font-size:13px}
-        @media(max-width:420px){.id-layout-fields{grid-template-columns:1fr}}
+        /* ===== ID template cards — FIXED design sizes, never reflow. ===== */
+        .id-tpl-card { position: relative; width: 368px; height: 230px; max-width: none; flex-shrink: 0; overflow: hidden; }
+        .id-tpl-card > img { width: 100% !important; height: 100% !important; object-fit: cover; display: block; }
+        .id-display-holder { position: relative; width: 100%; display: flex; justify-content: center; overflow: hidden; padding: 3px; }
+        .id-display-viewport { position: relative; flex: none; overflow: hidden; touch-action: pan-y; transform-origin: top center; will-change: transform; }
+        .id-display-stack { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; transform: translateX(0); transition: transform .24s ease; will-change: transform; }
+        .id-page-indicator { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 6px; letter-spacing: 0.08em; font-weight: 700; }
+
+        /* ID Preview overlay (display before download) */
+        #id-preview-overlay { position: fixed; inset: 0; z-index: 210; display: none; align-items: center; justify-content: center; background: rgba(4, 7, 14, 0.88); overflow: hidden; }
+        #id-preview-overlay.active { display: flex; }
+        #id-preview-overlay .overlay-bg { position: absolute; inset: 0; background: rgba(4, 7, 14, 0.88); animation: idpFade 0.25s ease-out both; }
+        @keyframes idpFade { from { opacity: 0; } to { opacity: 1; } }
+        .idp-content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; max-width: 92vw; animation: popIn 0.22s var(--apk-ease) both; }
+        .idp-cards-holder { position: relative; width: 100%; display: flex; justify-content: center; }
+        .idp-scale-wrap { display: flex; flex-direction: column; gap: 14px; transform-origin: top center; will-change: transform; }
+        .idp-actions { display: flex; gap: 12px; }
+        .idp-btn { padding: 11px 20px; border-radius: 12px; border: 1px solid var(--apk-border-strong); background: #151e2e; color: #f8fafc; font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: transform 0.16s var(--apk-ease); display: flex; align-items: center; gap: 8px; }
+        .idp-btn:active { transform: scale(0.96); }
+        .idp-btn-next { background: linear-gradient(135deg, #d4a03c, #b8882e); border-color: #d4a03c; color: #fff; }
+
+        #updated-records-modal.fri-modal { padding: 0!important; align-items: stretch!important; justify-content: stretch!important; background: #080c14!important; }
+        #updated-records-modal .fri-modal-content { width: 100%!important; max-width: none!important; height: 100dvh!important; max-height: 100dvh!important; border-radius: 0!important; margin: 0!important; padding: 18px!important; overflow-y: auto!important; box-sizing: border-box; }
+        .id-layout-settings { width: 100%; margin-top: 12px; border: 1px solid var(--apk-border); border-radius: 16px; background: #0b111d; padding: 12px 14px; }
+        .id-layout-settings summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; color: #f1f5f9; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+        .id-layout-settings summary::-webkit-details-marker { display: none; }
+        .id-layout-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+        .id-layout-field { min-width: 0; }
+        .id-layout-field label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; overflow-wrap: anywhere; }
+        .id-layout-field input { width: 100%; min-width: 0; background: #080c14; border: 1px solid var(--apk-border-strong); border-radius: 10px; padding: 8px 10px; color: #fff; font-size: 13px; }
+        @media(max-width:420px) { .id-layout-fields { grid-template-columns: 1fr; } }
         .validation-placeholder::placeholder { color: #ef4444 !important; opacity: 1; }
-        #fh-auth-overlay{position:fixed;inset:0;z-index:1000000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(2,6,23,.78);backdrop-filter:blur(8px)}
-        #fh-auth-overlay.active{display:flex}
-        #fh-auth-card{width:min(100%,340px);padding:22px;border:1px solid rgba(148,163,184,.25);border-radius:20px;background:#111827;box-shadow:0 24px 70px rgba(0,0,0,.55)}
-        #fh-auth-card input{width:100%;box-sizing:border-box;margin-top:7px;padding:12px 13px;border-radius:10px;border:1px solid #475569;background:#0b1220;color:#fff;font-size:14px;outline:none}
-        #fh-auth-card input:focus{border-color:#818cf8;box-shadow:0 0 0 2px rgba(129,140,248,.18)}
-        #fh-auth-submit{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;font-weight:800}
-        #fh-auth-error{min-height:18px;margin-top:9px;color:#fca5a5;font-size:12px;line-height:1.4}
-        #fh-auth-overlay.auth-loading #fh-auth-submit{opacity:.65;pointer-events:none}
+
+        /* ===== Native APK Lock / Login Screen ===== */
+        #fh-auth-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(5, 8, 16, 0.92);
+            background-image: radial-gradient(ellipse 80% 45% at 50% 18%, rgba(79, 70, 229, 0.22), transparent 70%);
+            backdrop-filter: blur(14px);
+        }
+        #fh-auth-overlay.active { display: flex; }
+        #fh-auth-card {
+            width: min(100%, 356px);
+            padding: 26px 22px 22px;
+            border: 1px solid var(--apk-border-strong);
+            border-radius: 26px;
+            background: linear-gradient(180deg, #131c2e 0%, #0d1422 100%);
+            box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        #fh-auth-card input {
+            width: 100%;
+            min-height: 48px;
+            box-sizing: border-box;
+            margin-top: 8px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            border: 1px solid var(--apk-border-strong);
+            background: #080d17;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.15s var(--apk-ease), box-shadow 0.15s var(--apk-ease);
+        }
+        #fh-auth-card input:focus { border-color: #818cf8; box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2); }
+        #fh-auth-card .fh-pw-wrap { position: relative; margin-top: 8px; }
+        #fh-auth-card .fh-pw-wrap input { margin-top: 0; padding-right: 48px; }
+        #fh-auth-card input.fh-pw-masked { -webkit-text-security: disc; text-security: disc; }
+        #fh-auth-card .fh-pw-eye {
+            position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+            width: 36px; height: 36px; border: 0; border-radius: 10px;
+            background: transparent; color: #94a3b8; cursor: pointer;
+            display: grid; place-items: center; font-size: 15px;
+            transition: color 0.15s, background 0.15s;
+        }
+        #fh-auth-card .fh-pw-eye:hover, #fh-auth-card .fh-pw-eye:active { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
+        #fh-auth-submit {
+            width: 100%;
+            min-height: 48px;
+            margin-top: 16px;
+            padding: 12px;
+            border: 0;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #4f46e5, #6366f1);
+            color: #fff;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            cursor: pointer;
+            box-shadow: 0 8px 22px rgba(79, 70, 229, 0.36);
+            transition: transform 0.14s var(--apk-ease), filter 0.14s;
+        }
+        #fh-auth-submit:active { transform: scale(0.98); filter: brightness(1.06); }
+        #fh-auth-error { min-height: 18px; margin-top: 10px; color: #fca5a5; font-size: 12px; line-height: 1.4; text-align: center; }
+        #fh-auth-overlay.auth-loading #fh-auth-submit { opacity: 0.65; pointer-events: none; }
 </style>
 
     <script>
@@ -211,83 +586,89 @@
 
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
-    <div id="fh-auth-overlay" class="active" role="dialog" aria-modal="true" aria-labelledby="fh-auth-title">
-      <form id="fh-auth-card" autocomplete="on">
-        <div style="width:46px;height:46px;margin:0 auto 13px;border-radius:14px;display:grid;place-items:center;background:rgba(99,102,241,.18);color:#a5b4fc;font-size:21px"><i class="fa-solid fa-lock"></i></div>
-        <h2 id="fh-auth-title" style="margin:0;text-align:center;color:#fff;font-size:20px;font-weight:800">Fre Haymanot Login</h2>
-        <p id="fh-auth-subtitle" style="margin:6px 0 18px;text-align:center;color:#9ca3af;font-size:12px">Enter password to continue.</p>
-        <input id="fh-auth-email" type="hidden" value="FreHaymanot@gmail.com" autocomplete="username">
-        <label for="fh-auth-password" style="display:block;color:#cbd5e1;font-size:12px;font-weight:700">Password</label>
-        <input id="fh-auth-password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
-        <button id="fh-auth-submit" type="submit">Sign in</button>
+    <div id="fh-auth-overlay" class="active" role="dialog" aria-modal="true" aria-label="Log In">
+      <form id="fh-auth-card" autocomplete="off" novalidate data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
+        <div style="width:52px;height:52px;margin:0 auto 18px;border-radius:16px;display:grid;place-items:center;background:rgba(99,102,241,0.16);border:1px solid rgba(129,140,248,0.28);color:#a5b4fc;font-size:21px"><i class="fa-solid fa-shield-halved"></i></div>
+        <div class="fh-pw-wrap">
+          <input id="fh-auth-password" class="fh-pw-masked" type="text" name="fh_access_code" placeholder="Enter password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" required>
+          <button id="fh-auth-eye" type="button" class="fh-pw-eye" onclick="toggleAuthPasswordVisibility()" aria-label="Show password" title="Show password"><i class="fa-solid fa-eye"></i></button>
+        </div>
+        <button id="fh-auth-submit" type="submit">Log In</button>
         <div id="fh-auth-error" aria-live="polite"></div>
       </form>
     </div>
 
     <div class="flex-1 overflow-y-auto relative w-full no-scrollbar pb-24" id="main-container">
         
-        <div id="view-home-root" class="app-view px-4 pt-2 pb-20 bg-transparent"></div>
+        <div id="view-home-root" class="app-view px-4 pt-2 pb-24 bg-transparent"></div>
 
-        <div id="view-class-root" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
-            <h2 class="text-lg font-bold mb-3 text-white tracking-tight">Classes</h2>
+        <div id="view-class-root" class="app-view hidden px-4 pb-24 bg-transparent">
+            <div class="apk-appbar">
+                <button type="button" onclick="showView('home-root')" class="apk-back-btn" aria-label="Back to Home"><i class="fa-solid fa-arrow-left text-sm"></i></button>
+                <h2 class="apk-appbar-title">Classes</h2>
+            </div>
             <div class="cls-icon-grid" id="class-buttons-container"></div>
         </div>
 
-        <div id="view-class-list" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
-            <div class="flex items-center mb-4">
-                <button onclick="showView('class-root')" class="p-2 -ml-2 text-gray-400 hover:text-white transition-colors">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+        <div id="view-class-list" class="app-view hidden px-4 pb-24 bg-transparent">
+            <div class="apk-appbar">
+                <button type="button" onclick="showView('class-root')" class="apk-back-btn" aria-label="Back to Classes">
+                    <i class="fa-solid fa-arrow-left text-sm"></i>
                 </button>
-                <h2 id="class-list-title" class="text-lg font-bold text-white ml-2 tracking-tight">Class</h2>
+                <h2 id="class-list-title" class="apk-appbar-title">Class</h2>
             </div>
-            <div id="class-students-container" class="space-y-3"></div>
+            <div id="class-students-container" class="space-y-2.5"></div>
         </div>
 
-        <div id="view-student-detail" class="app-view hidden px-2 pt-2 pb-20 bg-transparent">
-            <div class="flex items-center mb-4">
-                <button onclick="backFromStudentDetail()" class="p-2 -ml-2 text-gray-400 hover:text-white transition-colors">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+        <div id="view-student-detail" class="app-view hidden px-2 pb-24 bg-transparent">
+            <div class="apk-appbar edge-tight">
+                <button type="button" onclick="backFromStudentDetail()" class="apk-back-btn" aria-label="Back">
+                    <i class="fa-solid fa-arrow-left text-sm"></i>
                 </button>
-                <h2 class="text-lg font-bold text-white ml-2 tracking-tight">Student ID</h2>
+                <h2 class="apk-appbar-title">Student ID</h2>
             </div>
-            <div id="student-id-card" class="bg-gray-800/80 backdrop-blur-md border border-gray-700 shadow-xl rounded-3xl p-3 flex flex-col items-center"></div>
+            <div id="student-id-card" class="apk-surface p-4 flex flex-col items-center"></div>
         </div>
 
         <!-- TAB 2: ATTENDANCE VIEWS -->
-        <div id="view-attendance-root" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
-            <h2 class="text-lg font-bold mb-3 text-white tracking-tight">Attendance</h2>
+        <div id="view-attendance-root" class="app-view hidden px-4 pb-24 bg-transparent">
+            <div class="apk-appbar">
+                <button type="button" onclick="showView('home-root')" class="apk-back-btn" aria-label="Back to Home"><i class="fa-solid fa-arrow-left text-sm"></i></button>
+                <h2 class="apk-appbar-title">Attendance</h2>
+            </div>
             <div id="attendance-mode-actions" class="grid grid-cols-2 gap-3 mb-4">
-                <button type="button" onclick="selectAttendanceMode('mark')" class="rounded-2xl border border-indigo-400/40 bg-gradient-to-br from-indigo-600 to-purple-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-pen-to-square text-2xl mb-2"></i><span class="block font-bold">Enter Student Mark</span>
+                <button type="button" onclick="selectAttendanceMode('mark')" class="rounded-2xl border border-indigo-400/30 bg-[#121a2d] hover:border-indigo-400/60 p-4 text-left text-white active:scale-[0.98] transition-all shadow-md">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center mb-3"><i class="fa-solid fa-pen-to-square text-lg"></i></div>
+                    <span class="block text-sm font-bold leading-snug">Enter Student Mark</span>
                 </button>
-                <button type="button" onclick="selectAttendanceMode('attendance')" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-clipboard-check text-2xl mb-2"></i><span class="block font-bold">View Attendance Table</span>
+                <button type="button" onclick="selectAttendanceMode('attendance')" class="rounded-2xl border border-emerald-400/25 bg-[#111c26] hover:border-emerald-400/50 p-4 text-left text-white active:scale-[0.98] transition-all shadow-md">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center mb-3"><i class="fa-solid fa-clipboard-check text-lg"></i></div>
+                    <span class="block text-sm font-bold leading-snug">Attendance</span>
                 </button>
-                <button type="button" onclick="openDirectAttendanceClass(9)" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-users text-2xl mb-2"></i><span class="block font-bold">የወጣቶች</span>
+                <button type="button" onclick="openDirectAttendanceClass(9)" class="rounded-2xl border border-emerald-400/20 bg-[#0f1a24] hover:border-emerald-400/50 p-4 text-left text-white active:scale-[0.98] transition-all shadow-md">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center mb-3"><i class="fa-solid fa-users text-base"></i></div>
+                    <span class="block text-sm font-bold">የወጣቶች</span>
                 </button>
-                <button type="button" onclick="openDirectAttendanceClass(10)" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-users text-2xl mb-2"></i><span class="block font-bold">ማእከላዊያን</span>
+                <button type="button" onclick="openDirectAttendanceClass(10)" class="rounded-2xl border border-emerald-400/20 bg-[#0f1a24] hover:border-emerald-400/50 p-4 text-left text-white active:scale-[0.98] transition-all shadow-md">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center mb-3"><i class="fa-solid fa-users text-base"></i></div>
+                    <span class="block text-sm font-bold">ማእከላዊያን</span>
                 </button>
-                <button type="button" onclick="openDirectAttendanceClass(11)" class="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600 to-teal-700 p-5 text-white shadow-lg active:scale-95 transition">
-                    <i class="fa-solid fa-users text-2xl mb-2"></i><span class="block font-bold">ታዳጊ</span>
+                <button type="button" onclick="openDirectAttendanceClass(11)" class="col-span-2 rounded-2xl border border-emerald-400/20 bg-[#0f1a24] hover:border-emerald-400/50 p-4 flex items-center gap-3.5 text-left text-white active:scale-[0.98] transition-all shadow-md">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-users text-base"></i></div>
+                    <span class="block text-sm font-bold">ታዳጊ</span>
                 </button>
             </div>
             <div id="attendance-class-picker" class="hidden">
-                <div class="flex items-center gap-2 mb-3">
-                    <button type="button" onclick="backToAttendanceModes()" class="p-2 -ml-2 text-gray-400"><i class="fa-solid fa-arrow-left"></i></button>
-                    <h3 id="attendance-class-picker-title" class="font-bold text-white">Select Class</h3>
-                </div>
                 <div class="cls-icon-grid" id="attendance-buttons-container"></div>
             </div>
         </div>
 
-        <div id="view-attendance-list" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
-            <div class="flex items-center mb-4">
-                <button onclick="showView('attendance-root')" class="p-2 -ml-2 text-gray-400 hover:text-white transition-colors">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+        <div id="view-attendance-list" class="app-view hidden px-4 pb-24 bg-transparent">
+            <div class="apk-appbar">
+                <button type="button" onclick="showView('attendance-root')" class="apk-back-btn" aria-label="Back">
+                    <i class="fa-solid fa-arrow-left text-sm"></i>
                 </button>
-                <h2 id="attendance-list-title" class="text-lg font-bold text-white ml-2 tracking-tight">Attendance</h2>
+                <h2 id="attendance-list-title" class="apk-appbar-title">Attendance</h2>
                 <div id="att-countdown" class="att-countdown"><span id="att-countdown-num">1:00</span><span class="att-countdown-min">left</span></div>
             </div>
             <div class="att-toolbar">
@@ -318,10 +699,10 @@
                 <div class="fri-btn-col" id="att-time-change-col" style="position:relative">
                     <button class="fri-btn small" type="button" onclick="toggleAttendanceTimePopup(event)" aria-label="Change attendance time"><i class="fa-solid fa-stopwatch"></i></button>
                     <span class="fri-btn-label">Time</span>
-                    <div id="att-time-popup" class="hidden" style="position:absolute;right:0;top:58px;z-index:180;min-width:145px;padding:9px;background:#111827;border:1px solid #475569;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.45)">
-                        <div class="text-xs text-gray-300 font-bold mb-2" id="att-time-popup-title">Class time</div>
-                        <button type="button" onclick="setAttendanceClassDuration(3600)" class="w-full text-left text-sm text-white px-3 py-2 rounded-lg hover:bg-indigo-600">1 hour</button>
-                        <button type="button" onclick="setAttendanceClassDuration(7200)" class="w-full text-left text-sm text-white px-3 py-2 rounded-lg hover:bg-indigo-600">2 hours</button>
+                    <div id="att-time-popup" class="hidden" style="position:absolute;right:0;top:52px;z-index:180;min-width:148px;padding:8px;background:#111827;border:1px solid rgba(255,255,255,0.14);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.55)">
+                        <div class="text-xs text-slate-400 font-semibold px-2 py-1 mb-1" id="att-time-popup-title">Class time</div>
+                        <button type="button" onclick="setAttendanceClassDuration(3600)" class="w-full text-left text-sm text-white px-3 py-2 rounded-xl hover:bg-indigo-600/80">1 hour</button>
+                        <button type="button" onclick="setAttendanceClassDuration(7200)" class="w-full text-left text-sm text-white px-3 py-2 rounded-xl hover:bg-indigo-600/80">2 hours</button>
                     </div>
                 </div>
             </div>
@@ -343,80 +724,107 @@
         </div>
 
         <!-- TAB 3: NEW REGISTRATION FORM -->
-        <div id="view-new-root" class="app-view hidden px-4 pt-2 pb-20 bg-transparent">
-            <div class="flex items-center justify-between mb-3"><h2 class="text-lg font-bold text-white tracking-tight">Register</h2><button id="edit-cancel-btn" onclick="cancelEditStudent()" class="hidden bg-gray-700 hover:bg-gray-600 text-white text-sm font-semibold px-4 py-2 rounded-lg">Cancel</button></div>
-            <div id="form-step-1" class="space-y-4 fade-in">
-                <div class="flex items-center justify-between mb-2"><span class="text-sm font-semibold text-gray-400">Step 1 of 2</span></div>
-                <div><label class="block text-sm font-medium text-gray-300 mb-1">Church Name</label><input type="text" id="inp-church" value="Fre Haymanot" placeholder="" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"></div>
-                <div><label class="block text-sm font-medium text-gray-300 mb-1">Christ Name</label><input type="text" id="inp-christ" placeholder="" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"></div>
-                <div class="grid grid-cols-2 gap-4">
-                    <div><label class="block text-sm font-medium text-gray-300 mb-1">First Name</label><input type="text" id="inp-first" placeholder="" autocomplete="given-name" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"><p id="first-name-error" class="hidden mt-1 text-xs text-red-400" aria-live="polite"></p></div>
-                    <div><label class="block text-sm font-medium text-gray-300 mb-1">Last Name</label><input type="text" id="inp-last" placeholder="" autocomplete="family-name" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"><p id="last-name-error" class="hidden mt-1 text-xs text-red-400" aria-live="polite"></p></div>
+        <div id="view-new-root" class="app-view hidden px-4 pb-24 bg-transparent">
+            <div class="apk-appbar justify-between">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button type="button" onclick="showView('home-root')" class="apk-back-btn" aria-label="Back to Home"><i class="fa-solid fa-arrow-left text-sm"></i></button>
+                    <h2 class="apk-appbar-title">Register</h2>
                 </div>
-                <button onclick="goToStep(2)" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold py-4 rounded-xl mt-6 active:scale-[0.98] shadow-lg shadow-indigo-500/30 transition-all">Next</button>
+                <button id="edit-cancel-btn" onclick="cancelEditStudent()" class="hidden bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">Cancel</button>
             </div>
-            <div id="form-step-2" class="space-y-4 hidden fade-in">
-                <div class="flex items-center justify-between mb-2"><span class="text-sm font-semibold text-gray-400">Step 2 of 2</span></div>
-                <div class="grid grid-cols-2 gap-4">
-                    <div><label class="block text-sm font-medium text-gray-300 mb-1">Age</label><input type="number" id="inp-age" placeholder="" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"></div>
-                    <div><label class="block text-sm font-medium text-gray-300 mb-1">Sex</label>
-                        <div class="relative"><input type="text" id="inp-sex" readonly autocomplete="off" placeholder="" onclick="toggleSexPicker(event)" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100 cursor-pointer">
-                        <div id="sex-picker" class="hidden absolute z-50 left-0 right-0 top-full mt-2 p-2 rounded-xl border border-gray-600 bg-gray-900 shadow-2xl grid grid-cols-2 gap-2"><button type="button" onclick="chooseSex('Male',event)" class="class-choice">Male</button><button type="button" onclick="chooseSex('Female',event)" class="class-choice">Female</button></div></div></div>
+            <div id="form-step-1" class="space-y-3.5 fade-in apk-surface p-4">
+                <div class="space-y-1.5 mb-2">
+                    <div class="flex items-center justify-between"><span class="text-xs font-semibold text-indigo-300 uppercase tracking-wider">Step 1 of 2</span></div>
+                    <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden"><div class="h-full w-1/2 bg-indigo-500 rounded-full"></div></div>
                 </div>
-                <div class="mt-2"><label class="block text-sm font-medium text-gray-300 mb-1">Phone Number</label><input type="tel" id="inp-phone" placeholder="" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"></div>
-                <div class="grid grid-cols-2 gap-4 mt-2">
-                    <div><label class="block text-sm font-medium text-gray-300 mb-1">Emergency Name</label><input type="text" id="inp-emer-name" placeholder="" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"></div>
-                    <div><label class="block text-sm font-medium text-gray-300 mb-1">Emer. Phone</label><input type="tel" id="inp-emer-phone" placeholder="" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100"></div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Church Name</label><input type="text" id="inp-church" value="Fre Haymanot" placeholder="" class="apk-input"></div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Christ Name</label><input type="text" id="inp-christ" placeholder="" class="apk-input"></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">First Name</label><input type="text" id="inp-first" placeholder="" autocomplete="given-name" class="apk-input"><p id="first-name-error" class="hidden mt-1 text-xs text-red-400" aria-live="polite"></p></div>
+                    <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Last Name</label><input type="text" id="inp-last" placeholder="" autocomplete="family-name" class="apk-input"><p id="last-name-error" class="hidden mt-1 text-xs text-red-400" aria-live="polite"></p></div>
                 </div>
-                <div class="mt-4">
-                    <label class="block text-sm font-medium text-gray-300 mb-2">Profile Picture</label>
-                    <div class="flex gap-3">
-                        <button onclick="document.getElementById('inp-file').click()" class="flex-1 py-3 px-4 bg-gray-800/70 backdrop-blur-sm text-gray-200 font-medium rounded-xl border border-gray-700 shadow-sm active:bg-gray-700 transition-all flex items-center justify-center gap-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg> Choose File</button>
-                        <button onclick="document.getElementById('inp-camera').click()" class="flex-1 py-3 px-4 bg-gray-800/70 backdrop-blur-sm text-gray-200 font-medium rounded-xl border border-gray-700 shadow-sm active:bg-gray-700 transition-all flex items-center justify-center gap-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg> Camera</button>
+                <button onclick="goToStep(2)" class="w-full min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 rounded-2xl mt-4 active:scale-[0.98] shadow-lg shadow-indigo-600/25 transition-all">Next</button>
+            </div>
+            <div id="form-step-2" class="space-y-3.5 hidden fade-in apk-surface p-4">
+                <div class="space-y-1.5 mb-2">
+                    <div class="flex items-center justify-between"><span class="text-xs font-semibold text-indigo-300 uppercase tracking-wider">Step 2 of 2</span></div>
+                    <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden"><div class="h-full w-full bg-indigo-500 rounded-full"></div></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Age</label><input type="number" id="inp-age" placeholder="" class="apk-input"></div>
+                    <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Sex</label>
+                        <div class="relative"><input type="text" id="inp-sex" readonly autocomplete="off" placeholder="" onclick="toggleSexPicker(event)" class="apk-input cursor-pointer">
+                        <div id="sex-picker" class="hidden absolute z-50 left-0 right-0 top-full mt-2 p-2 rounded-2xl border border-white/15 bg-[#111827] shadow-2xl grid grid-cols-2 gap-2"><button type="button" onclick="chooseSex('Male',event)" class="class-choice">Male</button><button type="button" onclick="chooseSex('Female',event)" class="class-choice">Female</button></div></div></div>
+                </div>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Phone Number</label><input type="tel" id="inp-phone" placeholder="" class="apk-input"></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Emergency Name</label><input type="text" id="inp-emer-name" placeholder="" class="apk-input"></div>
+                    <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Emer. Phone</label><input type="tel" id="inp-emer-phone" placeholder="" class="apk-input"></div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Profile Picture</label>
+                    <div class="flex gap-2.5">
+                        <button type="button" onclick="document.getElementById('inp-file').click()" class="flex-1 min-h-[46px] py-2.5 px-3 bg-[#131b2b] text-slate-200 text-sm font-semibold rounded-xl border border-white/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i class="fa-solid fa-image text-indigo-400"></i> Choose File</button>
+                        <button type="button" onclick="document.getElementById('inp-camera').click()" class="flex-1 min-h-[46px] py-2.5 px-3 bg-[#131b2b] text-slate-200 text-sm font-semibold rounded-xl border border-white/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2"><i class="fa-solid fa-camera text-indigo-400"></i> Camera</button>
                     </div>
                     <input type="file" id="inp-file" accept="image/*" class="hidden" onchange="handleImageSelect(event)">
                     <input type="file" id="inp-camera" accept="image/*" capture="environment" class="hidden" onchange="handleImageSelect(event)">
-                    <div id="img-preview-box" class="mt-3 hidden justify-center w-full h-32 bg-gray-900/50 rounded-xl overflow-hidden border border-gray-700 shadow-sm"><img id="img-preview" src="" class="h-full object-cover"></div>
+                    <div id="img-preview-box" class="mt-3 hidden justify-center w-full h-32 bg-[#0b111d] rounded-2xl overflow-hidden border border-white/10"><img id="img-preview" src="" class="h-full object-cover"></div>
                 </div>
-                <div class="mt-4"><label class="block text-sm font-medium text-gray-300 mb-1">Class</label>
-                    <div class="relative"><input type="text" id="inp-class" readonly autocomplete="off" placeholder="" onclick="toggleClassPicker(event)" class="w-full bg-gray-800/70 backdrop-blur-sm border border-gray-700 shadow-sm rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all text-gray-100 cursor-pointer">
-                    <div id="class-picker" class="hidden absolute z-50 left-0 right-0 top-full mt-2 p-2 rounded-xl border border-gray-600 bg-gray-900 shadow-2xl grid grid-cols-4 gap-2"><button type="button" onclick="chooseClass(1,event)" class="class-choice">1</button><button type="button" onclick="chooseClass(2,event)" class="class-choice">2</button><button type="button" onclick="chooseClass(3,event)" class="class-choice">3</button><button type="button" onclick="chooseClass(4,event)" class="class-choice">4</button><button type="button" onclick="chooseClass(5,event)" class="class-choice">5</button><button type="button" onclick="chooseClass(6,event)" class="class-choice">6</button><button type="button" onclick="chooseClass(7,event)" class="class-choice">7</button><button type="button" onclick="chooseClass(8,event)" class="class-choice">8</button></div></div></div>
-                <div class="mt-3"><label class="block text-sm font-medium text-gray-300 mb-2">Attendance Group</label><div id="attendance-group-picker" class="grid grid-cols-3 gap-2"><button type="button" data-group="ታዳጊ" onclick="chooseAttendanceGroup('ታዳጊ',event)" class="class-choice">ታዳጊ</button><button type="button" data-group="ማእከላዊያን" onclick="chooseAttendanceGroup('ማእከላዊያን',event)" class="class-choice">ማእከላዊያን</button><button type="button" data-group="የወጣቶች" onclick="chooseAttendanceGroup('የወጣቶች',event)" class="class-choice">የወጣቶች</button></div><p id="attendance-group-error" class="hidden text-xs text-red-400 mt-1" aria-live="polite"></p></div>
-                <div class="flex gap-3 mt-6">
-                    <button onclick="goToStep(1)" class="w-1/3 bg-gray-700/60 backdrop-blur-sm text-white font-semibold py-4 rounded-xl border border-gray-600 shadow-sm active:bg-gray-600 transition-all">Back</button>
-                    <button type="button" onclick="finishRegistration()" class="w-2/3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold py-4 rounded-xl active:scale-[0.98] shadow-lg shadow-indigo-500/30 transition-all">Finish</button>
+                <div><label class="block text-xs font-semibold text-slate-300 mb-1.5">Class</label>
+                    <div class="relative"><input type="text" id="inp-class" readonly autocomplete="off" placeholder="" onclick="toggleClassPicker(event)" class="apk-input cursor-pointer">
+                    <div id="class-picker" class="hidden absolute z-50 left-0 right-0 top-full mt-2 p-2 rounded-2xl border border-white/15 bg-[#111827] shadow-2xl grid grid-cols-4 gap-2"><button type="button" onclick="chooseClass(1,event)" class="class-choice">1</button><button type="button" onclick="chooseClass(2,event)" class="class-choice">2</button><button type="button" onclick="chooseClass(3,event)" class="class-choice">3</button><button type="button" onclick="chooseClass(4,event)" class="class-choice">4</button><button type="button" onclick="chooseClass(5,event)" class="class-choice">5</button><button type="button" onclick="chooseClass(6,event)" class="class-choice">6</button><button type="button" onclick="chooseClass(7,event)" class="class-choice">7</button><button type="button" onclick="chooseClass(8,event)" class="class-choice">8</button></div></div></div>
+                <div><div id="attendance-group-picker" class="grid grid-cols-3 gap-2"><button type="button" data-group="ታዳጊ" onclick="chooseAttendanceGroup('ታዳጊ',event)" class="class-choice">ታዳጊ</button><button type="button" data-group="ማእከላዊያን" onclick="chooseAttendanceGroup('ማእከላዊያን',event)" class="class-choice">ማእከላዊያን</button><button type="button" data-group="የወጣቶች" onclick="chooseAttendanceGroup('የወጣቶች',event)" class="class-choice">የወጣቶች</button></div><p id="attendance-group-error" class="hidden text-xs text-red-400 mt-1" aria-live="polite"></p></div>
+                <div class="flex gap-2.5 pt-2">
+                    <button onclick="goToStep(1)" class="w-1/3 min-h-[48px] bg-[#1e293b] text-white font-semibold py-3.5 rounded-2xl border border-white/10 active:scale-[0.98] transition-all">Back</button>
+                    <button type="button" onclick="finishRegistration()" class="w-2/3 min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3.5 rounded-2xl active:scale-[0.98] shadow-lg shadow-indigo-600/25 transition-all">Finish</button>
                 </div>
             </div>
         </div>
 
-        <div id="view-settings" class="app-view hidden px-4 pt-3 pb-24 bg-transparent">
-            <div class="flex items-center mb-6">
-                <button type="button" onclick="closeSettingsPage(true)" class="p-2 -ml-2 text-gray-400 hover:text-white transition-colors" aria-label="Back">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+        <div id="view-settings" class="app-view hidden px-4 pb-24 bg-transparent">
+            <div class="apk-appbar">
+                <button type="button" onclick="closeSettingsPage(true)" class="apk-back-btn" aria-label="Back">
+                    <i class="fa-solid fa-arrow-left text-sm"></i>
                 </button>
-                <h2 class="text-xl font-bold text-white ml-2 tracking-tight">Settings</h2>
+                <h2 class="apk-appbar-title">Settings</h2>
             </div>
-            <div class="space-y-4 max-w-md mx-auto">
-                <div class="rounded-2xl bg-gray-800/75 backdrop-blur-md border border-gray-700 p-5 shadow-lg">
-                    <h3 class="text-base font-bold text-white mb-1">Local Cache &amp; Data</h3>
-                    <p class="text-xs text-gray-400 leading-relaxed mb-4">Clear cached files and local app data from this device or browser only. Firebase records are not deleted and will download selectively only when you open a class or user.</p>
-                    <button id="settings-clear-cache-btn" type="button" onclick="promptClearCache()" class="w-full py-3.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-semibold flex items-center justify-center gap-2 transition-all">
-                        <i class="fa-solid fa-broom"></i>
-                        <span>Clear Cache</span>
+            <div class="space-y-3.5 max-w-md mx-auto">
+                <div class="apk-surface p-3">
+                    <button id="settings-clear-cache-btn" type="button" onclick="toggleDataUsagePanel()" class="w-full min-h-[50px] px-2.5 py-2 rounded-xl hover:bg-white/[0.04] active:scale-[0.99] flex items-center gap-3 text-left transition-all">
+                        <span class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-database text-base"></i></span>
+                        <span class="text-base font-semibold text-white flex-1">Data Usage</span>
+                        <i id="settings-data-usage-chevron" class="fa-solid fa-chevron-right text-xs text-slate-400 transition-transform"></i>
                     </button>
-                    <div id="settings-clear-confirm-box" class="hidden mt-3 p-3.5 rounded-xl bg-gray-900/90 border border-amber-500/40">
-                        <p class="text-xs text-gray-200 mb-3 font-medium">Clear local cache and browser/APK data now? Afterward only the classes and student IDs you open will re-download.</p>
-                        <div class="flex gap-2.5">
-                            <button id="settings-clear-cancel-btn" type="button" onclick="cancelClearCachePrompt()" class="flex-1 py-2.5 px-3 rounded-lg bg-gray-700 hover:bg-gray-600 text-gray-100 font-semibold text-sm transition-colors">Cancel</button>
-                            <button id="settings-clear-confirm-btn" type="button" onclick="confirmClearCache()" class="flex-1 py-2.5 px-3 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition-colors">Clear</button>
+                    <div id="settings-clear-confirm-box" class="hidden mt-2.5 pt-2.5 border-t border-white/[0.08] space-y-2">
+                        <button id="settings-clear-file-btn" type="button" onclick="promptDataUsageAction('file')" class="w-full min-h-[46px] py-2.5 px-3.5 rounded-xl bg-[#131b2b] hover:bg-[#1a2538] border border-white/10 active:scale-[0.99] text-slate-100 font-semibold text-sm flex items-center gap-3 transition-all">
+                            <i class="fa-solid fa-file-circle-xmark text-amber-400 w-4 text-center"></i>
+                            <span>Clear File</span>
+                        </button>
+                        <button id="settings-clear-password-btn" type="button" onclick="promptDataUsageAction('password')" class="w-full min-h-[46px] py-2.5 px-3.5 rounded-xl bg-[#131b2b] hover:bg-[#1a2538] border border-white/10 active:scale-[0.99] text-slate-100 font-semibold text-sm flex items-center gap-3 transition-all">
+                            <i class="fa-solid fa-key text-indigo-400 w-4 text-center"></i>
+                            <span>Clear Password</span>
+                        </button>
+                        <button id="settings-clear-all-btn" type="button" onclick="promptDataUsageAction('all')" class="w-full min-h-[46px] py-2.5 px-3.5 rounded-xl bg-red-600/15 hover:bg-red-600/25 border border-red-500/30 active:scale-[0.99] text-red-300 font-semibold text-sm flex items-center gap-3 transition-all">
+                            <i class="fa-solid fa-trash-can text-red-400 w-4 text-center"></i>
+                            <span>Clear All</span>
+                        </button>
+                        <div id="settings-data-usage-confirm" class="hidden p-3 rounded-xl bg-[#0b111d] border border-amber-500/35">
+                            <p id="settings-data-usage-confirm-text" class="text-xs text-slate-200 mb-2.5 font-medium"></p>
+                            <div class="flex gap-2.5">
+                                <button id="settings-clear-cancel-btn" type="button" onclick="cancelDataUsageConfirm()" class="flex-1 min-h-[40px] py-2 px-3 rounded-xl bg-[#1e293b] hover:bg-slate-700 text-slate-100 font-semibold text-sm transition-colors">Cancel</button>
+                                <button id="settings-clear-confirm-btn" type="button" onclick="executeDataUsageAction()" class="flex-1 min-h-[40px] py-2 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm transition-colors">Clear</button>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="rounded-2xl bg-gray-800/75 backdrop-blur-md border border-gray-700 p-5 shadow-lg">
-                    <h3 class="text-base font-bold text-white mb-1">Account</h3>
-                    <p id="settings-account-status" class="text-xs text-gray-400 mb-4">Signed in. Offline password login is active once signed in online.</p>
-                    <button id="settings-logout-btn" type="button" onclick="logoutApp()" class="w-full py-3.5 px-4 rounded-xl bg-red-700 hover:bg-red-600 active:scale-[0.98] text-white font-semibold flex items-center justify-center gap-2 transition-all">
+                <div class="apk-surface p-5">
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/25 text-red-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-shield text-sm"></i></div>
+                        <h3 class="text-base font-bold text-white">Account</h3>
+                    </div>
+                    <button id="settings-logout-btn" type="button" onclick="logoutApp()" class="w-full min-h-[46px] py-3 px-4 rounded-xl bg-red-700 hover:bg-red-600 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all">
                         <i class="fa-solid fa-right-from-bracket"></i>
                         <span>Log Out</span>
                     </button>
@@ -429,7 +837,7 @@
         <video id="camera-feed" autoplay playsinline muted></video>
         <canvas id="camera-canvas" style="display:none"></canvas>
         <button type="button" class="cam-close-btn" onclick="closeCam()" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-        <div style="position:absolute;bottom:20px;left:0;right:0;display:flex;justify-content:center;gap:40px;z-index:10;">
+        <div style="position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:center;gap:40px;z-index:10;">
             <button type="button" class="cam-action-btn" onclick="document.getElementById('qr-hidden-input').click()" title="Upload QR Image" aria-label="Attach QR Image"><i class="fa-solid fa-paperclip"></i></button>
         </div>
         <div id="cam-toast"></div>
@@ -437,11 +845,11 @@
     <input type="file" id="qr-hidden-input" accept="image/*" style="display:none">
     <img id="process-image" alt="" style="display:none">
 
-    <div id="customModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50 transition-opacity">
-        <div class="bg-gray-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-transform duration-300 border border-gray-700" id="modalContent">
+    <div id="customModal" class="fixed inset-0 bg-black/75 backdrop-blur-md hidden items-center justify-center p-4 z-50 transition-opacity">
+        <div class="bg-[#111827] rounded-3xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-transform duration-200 border border-white/15" id="modalContent">
             <div id="modalTitle" class="text-indigo-400 font-bold text-lg mb-2 flex items-center space-x-2"><span>Notice</span></div>
-            <p id="modalMessage" class="text-gray-300 text-sm mb-6">Message content goes here.</p>
-            <button onclick="hideModal()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-2xl transition duration-150">OK</button>
+            <p id="modalMessage" class="text-slate-300 text-sm leading-relaxed mb-6">Message content goes here.</p>
+            <button onclick="hideModal()" class="w-full min-h-[46px] bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-2xl transition duration-150 active:scale-[0.98]">OK</button>
         </div>
     </div>
 
@@ -525,21 +933,25 @@
         </div>
     </div>
 
-    <!-- Floating Bottom Navigation -->
-    <div id="bottom-nav-bar" class="fixed bottom-6 left-0 w-full z-50 flex justify-center gap-4 sm:gap-6">
-        <button id="nav-class" onclick="switchNavTab('class')" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
-            <i class="fa-solid fa-chalkboard-user text-xl"></i>
+    <!-- Native Material 3 Bottom Navigation Bar -->
+    <nav id="bottom-nav-bar" aria-label="Main navigation">
+        <button id="nav-class" type="button" onclick="switchNavTab('class')" class="apk-nav-item" aria-label="ID">
+            <span class="apk-nav-pill"><i class="fa-solid fa-chalkboard-user"></i></span>
+            <span class="apk-nav-label">ID</span>
         </button>
-        <button id="nav-attendance" onclick="switchNavTab('attendance')" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
-            <i class="fa-solid fa-clipboard-check text-xl"></i>
+        <button id="nav-attendance" type="button" onclick="switchNavTab('attendance')" class="apk-nav-item" aria-label="Marks">
+            <span class="apk-nav-pill"><i class="fa-solid fa-clipboard-check"></i></span>
+            <span class="apk-nav-label">Marks</span>
         </button>
-        <button id="nav-new" onclick="switchNavTab('new')" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
-            <i class="fa-solid fa-user-plus text-xl"></i>
+        <button id="nav-new" type="button" onclick="switchNavTab('new')" class="apk-nav-item" aria-label="Register">
+            <span class="apk-nav-pill"><i class="fa-solid fa-user-plus"></i></span>
+            <span class="apk-nav-label">Register</span>
         </button>
-        <button id="nav-settings" onclick="switchNavTab('settings')" aria-label="Settings" title="Settings" class="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform">
-            <i class="fa-solid fa-gear text-xl"></i>
+        <button id="nav-settings" type="button" onclick="switchNavTab('settings')" aria-label="Settings" title="Settings" class="apk-nav-item">
+            <span class="apk-nav-pill"><i class="fa-solid fa-gear"></i></span>
+            <span class="apk-nav-label">Settings</span>
         </button>
-    </div>
+    </nav>
 
     <script>
         // ============================================================
@@ -777,8 +1189,9 @@
             Object.keys(navBtns).forEach(key => {
                 const btn = navBtns[key];
                 if (!btn) return;
-                if (key === tabName) btn.className = "w-14 h-14 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform";
-                else btn.className = "w-14 h-14 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-indigo-300 shadow-lg flex items-center justify-center active:scale-90 transition-transform";
+                const active = key === tabName;
+                btn.className = active ? "apk-nav-item active" : "apk-nav-item";
+                btn.setAttribute("aria-current", active ? "page" : "false");
             });
         }
 
@@ -825,14 +1238,16 @@
             if (tabName === 'new') { if (!editingStudentId) restoreAttendanceGroupSelection(''); showView('new-root'); goToStep(1); } 
         }
         function showView(viewId) {
+            const prevActive = [...views].find(v => !v.classList.contains('hidden'));
+            if (typeof fhRecordViewChange === 'function') fhRecordViewChange(prevActive ? prevActive.id : '', viewId);
             views.forEach(v => v.classList.add('hidden'));
             const target = document.getElementById('view-' + viewId);
             if (target) { target.classList.remove('hidden'); target.classList.add('fade-in'); document.getElementById('main-container').scrollTop = 0; }
             const navBar = document.getElementById('bottom-nav-bar');
             const camOpen = !!(document.getElementById('camera-modal')?.classList.contains('active'));
             if (navBar) navBar.classList.toggle('hidden', camOpen);
-            if (viewId === 'home-root') switchNavTabVisualOnly('');
-            setTimeout(fhSyncBackHistory, 0);
+            if (viewId === 'home-root' && !_fhRestoringHistory) switchNavTabVisualOnly('');
+            if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
         }
         function generateClassButtons() {
             const classContainer = document.getElementById('class-buttons-container');
@@ -881,8 +1296,8 @@
             if (attContainer) attContainer.dataset.mode = attendanceMode;
             document.getElementById('attendance-mode-actions').classList.add('hidden');
             document.getElementById('attendance-class-picker').classList.remove('hidden');
-            document.getElementById('attendance-class-picker-title').textContent =
-                attendanceMode === 'mark' ? 'Mark — Select Class' : 'Attendance — Select Class';
+            const pickerTitle = document.getElementById('attendance-class-picker-title');
+            if (pickerTitle) pickerTitle.textContent = '';
             const buttons = document.querySelectorAll('#attendance-buttons-container .cls-icon-btn');
             buttons.forEach((btn, index) => {
                 const classNumber = Number(btn.dataset.classNumber || (index + 1));
@@ -914,10 +1329,10 @@
                 } else {
                     classStudents.forEach(student => {
                         const btn = document.createElement('button');
-                        btn.className = "w-full text-left px-4 py-4 rounded-2xl bg-gray-800/60 backdrop-blur-md border border-gray-700 shadow-sm active:bg-gray-700 font-medium text-gray-100 flex items-center gap-3 transition-all";
-                        let avatar = `<div class="w-10 h-10 rounded-full bg-indigo-900/50 text-indigo-300 flex items-center justify-center font-bold text-sm shrink-0">${(student.firstName || '?').charAt(0)}</div>`;
-                        if (student.pic) avatar = `<img src="${student.pic}" class="w-10 h-10 rounded-full object-cover shrink-0" onerror="this.src='https://placehold.co/100x100/6366f1/ffffff?text=${(student.firstName || '?').charAt(0)}'">`;
-                        btn.innerHTML = `${avatar} <span class="font-semibold">${student.firstName || ''} ${student.lastName || ''}</span>`;
+                        btn.className = "w-full min-h-[60px] text-left px-3.5 py-3 rounded-2xl bg-[#0f1623] border border-white/[0.08] active:bg-[#151e2e] active:scale-[0.985] font-medium text-slate-100 flex items-center gap-3 transition-all";
+                        let avatar = `<div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 flex items-center justify-center font-bold text-sm shrink-0">${(student.firstName || '?').charAt(0)}</div>`;
+                        if (student.pic) avatar = `<img src="${student.pic}" class="w-10 h-10 rounded-xl object-cover border border-white/10 shrink-0" onerror="this.src='https://placehold.co/100x100/6366f1/ffffff?text=${(student.firstName || '?').charAt(0)}'">`;
+                        btn.innerHTML = `${avatar} <div class="min-w-0 flex-1"><div class="font-semibold text-sm text-slate-100 truncate">${student.firstName || ''} ${student.lastName || ''}</div><div class="text-[11px] text-slate-400 font-mono truncate">ID: ${student.id}</div></div><svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>`;
                         btn.onclick = () => openStudentDetail(student.id);
                         container.appendChild(btn);
                     });
@@ -1372,19 +1787,29 @@
         }
         function saveCellChangeLog(studentId, markIndex, type, oldValue, newValue, reason) {
             const log = getCellChangeLog();
-            const key = `${type}_${studentId}_${markIndex}`;
+            const activeCls = Number(getActiveAttendanceClass() || currentClass || 0);
+            const key = activeCls > 0 ? `${type}_${activeCls}_${studentId}_${markIndex}` : `${type}_${studentId}_${markIndex}`;
             if (!Array.isArray(log[key])) log[key] = [];
             const student = students.find(st => String(st.id) === String(studentId));
             log[key].push({
-                type, studentId, studentName: student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : String(studentId),
+                type, classNum: activeCls, studentId, studentName: student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : String(studentId),
                 markIndex, oldValue, newValue, reason, date: new Date().toISOString()
             });
             localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(log));
         }
         function hasCellUpdate(studentId, markIndex, type) {
             const log = getCellChangeLog();
-            const rows = log[`${type}_${studentId}_${markIndex}`];
-            return Array.isArray(rows) && rows.length > 0;
+            const activeCls = Number(getActiveAttendanceClass() || currentClass || 0);
+            const rows = [];
+            const clsRows = log[`${type}_${activeCls}_${studentId}_${markIndex}`];
+            const legacyRows = log[`${type}_${studentId}_${markIndex}`];
+            if (Array.isArray(clsRows)) rows.push(...clsRows);
+            if (Array.isArray(legacyRows)) rows.push(...legacyRows);
+            return rows.some(r => {
+                if (!r) return false;
+                const rCls = Number(r.classNum || 0);
+                return rCls > 0 ? rCls === activeCls : true;
+            });
         }
         function requestCellUpdate(cell, type, creatingPermission = false) {
             const modal = ensureUpdateReasonModal();
@@ -1450,11 +1875,18 @@
             return modal;
         }
         function openUpdatedRecords(type) { setTimeout(fhSyncBackHistory, 0);
+            const activeClassNum = Number(getActiveAttendanceClass() || currentClass || 0);
+            const activeClassStudentIds = new Set(classStudentsOf(activeClassNum).map(st => String(st.id)));
             const log = getCellChangeLog();
             const grouped = new Map();
             Object.values(log).forEach(value => {
                 if (!Array.isArray(value)) return;
-                value.filter(item => item && item.type === type).forEach(item => {
+                value.filter(item => {
+                    if (!item || item.type !== type) return false;
+                    const itemClass = Number(item.classNum || 0);
+                    if (itemClass > 0) return itemClass === activeClassNum;
+                    return activeClassStudentIds.has(String(item.studentId));
+                }).forEach(item => {
                     const id = String(item.studentId);
                     if (!grouped.has(id)) grouped.set(id, []);
                     grouped.get(id).push(item);
@@ -1667,8 +2099,8 @@
             selectedAttendanceGroup = Object.prototype.hasOwnProperty.call(ATTENDANCE_GROUP_CLASS, group) ? group : '';
             document.querySelectorAll('#attendance-group-picker [data-group]').forEach(btn => {
                 const active = btn.dataset.group === selectedAttendanceGroup;
-                btn.style.background = active ? '#4f46e5' : '#1f2937';
-                btn.style.borderColor = active ? '#a5b4fc' : '#4b5563';
+                btn.style.background = active ? '#4f46e5' : '#131b2b';
+                btn.style.borderColor = active ? '#a5b4fc' : 'rgba(255, 255, 255, 0.14)';
                 btn.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
             if (selectedAttendanceGroup) {
@@ -1827,12 +2259,30 @@
                 if (cancelBtn) cancelBtn.classList.add('hidden');
                 const finishBtn = document.querySelector('#form-step-2 button[onclick="finishRegistration()"]');
                 if (finishBtn) finishBtn.innerText = 'Finish';
+                ['inp-christ', 'inp-first', 'inp-last', 'inp-age', 'inp-sex', 'inp-phone', 'inp-emer-name', 'inp-emer-phone', 'inp-class'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) { el.value = ''; el.placeholder = ''; el.classList.remove('validation-placeholder'); el.style.borderColor = ''; }
+                });
+                const churchEl = document.getElementById('inp-church');
+                if (churchEl) { churchEl.value = 'Fre Haymanot'; churchEl.placeholder = ''; churchEl.classList.remove('validation-placeholder'); churchEl.style.borderColor = ''; }
+                ['inp-file', 'inp-camera'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                ['sex-picker', 'class-picker'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.add('hidden');
+                });
+                const groupErr = document.getElementById('attendance-group-error');
+                if (groupErr) { groupErr.textContent = ''; groupErr.classList.add('hidden'); }
+                document.querySelectorAll('#attendance-group-picker [data-group]').forEach(btn => { btn.style.borderColor = ''; });
                 clearStudentNameErrors();
                 restoreAttendanceGroupSelection('');
                 const previewBox = document.getElementById('img-preview-box');
                 if (previewBox) { previewBox.classList.add('hidden'); previewBox.classList.remove('flex'); }
                 const preview = document.getElementById('img-preview');
                 if (preview) preview.src = '';
+                if (typeof goToStep === 'function') goToStep(1);
                 if (!values.firstName) return;
                 showToastApp('Student saved successfully');
                 openStudentDetail(savedId);
@@ -1855,7 +2305,7 @@
             cameraModal.classList.add('active');
             const navBar = document.getElementById('bottom-nav-bar');
             if (navBar) navBar.classList.add('hidden');
-            if (typeof fhSyncBackHistory === 'function') setTimeout(fhSyncBackHistory, 0);
+            if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
             try {
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                     throw { name: 'Unsupported' };
@@ -2751,6 +3201,9 @@
         let fhLastNonSettingsPickerOpen = false;
         let fhAttendanceFromPicker = false;
         let _fhGuardPushed = false;
+        let _fhGuardCount = 0;
+        let _fhViewStack = [];
+        let _fhRestoringHistory = false;
 
         function isLazyMode() {
             if (fhLazyModeMemory) return true;
@@ -2878,17 +3331,44 @@
         }
 
         // ---- Auth Overlay & Dual Online/Offline Sign-In ----
+        let _fhPwVisible = false;
+        const _fhSupportsTextSecurity = (() => {
+            try { return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc'); } catch (e) { return true; }
+        })();
+        function applyAuthPasswordMask(visible) {
+            _fhPwVisible = Boolean(visible);
+            const input = document.getElementById('fh-auth-password');
+            const eyeBtn = document.getElementById('fh-auth-eye');
+            if (input) {
+                if (_fhSupportsTextSecurity) {
+                    input.type = 'text';
+                    input.classList.toggle('fh-pw-masked', !_fhPwVisible);
+                } else {
+                    input.classList.remove('fh-pw-masked');
+                    input.type = _fhPwVisible ? 'text' : 'password';
+                }
+            }
+            if (eyeBtn) {
+                eyeBtn.innerHTML = _fhPwVisible ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+                eyeBtn.setAttribute('aria-label', _fhPwVisible ? 'Hide password' : 'Show password');
+                eyeBtn.title = _fhPwVisible ? 'Hide password' : 'Show password';
+            }
+        }
+        function toggleAuthPasswordVisibility() {
+            applyAuthPasswordMask(!_fhPwVisible);
+            const input = document.getElementById('fh-auth-password');
+            if (input) input.focus({ preventScroll: true });
+        }
+        window.toggleAuthPasswordVisibility = toggleAuthPasswordVisibility;
+
         function showFirebaseLogin(message = '') {
             const overlay = document.getElementById('fh-auth-overlay');
             const error = document.getElementById('fh-auth-error');
-            const subtitle = document.getElementById('fh-auth-subtitle');
-            if (overlay) overlay.classList.add('active');
+            const submitBtn = document.getElementById('fh-auth-submit');
+            if (overlay) { overlay.classList.add('active'); overlay.classList.remove('auth-loading'); }
+            if (submitBtn) submitBtn.textContent = 'Log In';
             if (error) error.textContent = message;
-            if (subtitle) {
-                subtitle.textContent = navigator.onLine
-                    ? 'Enter your password to sign in.'
-                    : 'Offline mode — enter your saved password.';
-            }
+            applyAuthPasswordMask(false);
             fhSyncBackHistory();
         }
         function hideFirebaseLogin() {
@@ -2898,6 +3378,7 @@
             if (overlay) overlay.classList.remove('active');
             if (password) password.value = '';
             if (error) error.textContent = '';
+            applyAuthPasswordMask(false);
             fhSyncBackHistory();
         }
 
@@ -2959,9 +3440,11 @@
                 const password = document.getElementById('fh-auth-password')?.value || '';
                 const overlay = document.getElementById('fh-auth-overlay');
                 const error = document.getElementById('fh-auth-error');
+                const submitBtn = document.getElementById('fh-auth-submit');
                 if (!password) { showFirebaseLogin('Enter your password.'); return; }
                 overlay?.classList.add('auth-loading');
-                if (error) error.textContent = 'Signing in…';
+                if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-base" aria-label="Loading"></i>';
+                if (error) error.textContent = '';
 
                 const finishLoginSuccess = async (onlineAuthenticated) => {
                     fhLoggedOutExplicitly = false;
@@ -3020,6 +3503,7 @@
                 } finally {
                     fhSigningInManually = false;
                     overlay?.classList.remove('auth-loading');
+                    if (submitBtn) submitBtn.textContent = 'Log In';
                 }
             });
         }
@@ -3057,14 +3541,14 @@
                     if (fhLoggedOutExplicitly) {
                         fbReady = false;
                         if (user) { try { await fb.signOut(fb.auth); } catch (e) {} }
-                        showFirebaseLogin('Signed out. Enter password to sign in.');
+                        showFirebaseLogin('');
                         return;
                     }
                     if (user && user.uid === FH_APP_CFG.allowedUid) {
                         if (!fhSigningInManually && !fhIsSessionActive() && (window.localStorage.getItem(FH_SESSION_ACTIVE_KEY) === '0' || idbSessionVal === '0')) {
                             try { await fb.signOut(fb.auth); } catch (e) {}
                             fbReady = false;
-                            showFirebaseLogin('Please enter your password to sign in.');
+                            showFirebaseLogin('');
                             return;
                         }
                         fbReady = true;
@@ -3074,7 +3558,7 @@
                     } else {
                         fbReady = false;
                         if (user) { try { await fb.signOut(fb.auth); } catch (e) {} }
-                        showFirebaseLogin(user ? 'This account is not authorized.' : 'Enter your password to sign in.');
+                        showFirebaseLogin(user ? 'This account is not authorized.' : '');
                     }
                 }, (err) => {
                     if (offlineRec && sessionWasActive && !fhLoggedOutExplicitly) {
@@ -3124,7 +3608,7 @@
                     overlay.classList.add('active');
                 }
                 if (passwordEl) passwordEl.value = '';
-                showFirebaseLogin('Signed out. Enter password to sign in.');
+                showFirebaseLogin('');
                 showToastApp('Logged out');
                 if (fbInitialized && fb && fb.auth) {
                     try { await fb.signOut(fb.auth); } catch (e) {}
@@ -3138,12 +3622,24 @@
                 }
             } catch (err) {
                 console.warn('Logout warning:', err);
-                showFirebaseLogin('Signed out. Enter password to sign in.');
+                showFirebaseLogin('');
             }
         }
         window.logoutApp = logoutApp;
 
         // ---- Settings Page + Clear Cache (Local-Only) ----
+        let _fhPendingDataUsageAction = null;
+        function _fhResetDataUsageUI() {
+            const panel = document.getElementById('settings-clear-confirm-box');
+            const confirmBar = document.getElementById('settings-data-usage-confirm');
+            const chev = document.getElementById('settings-data-usage-chevron');
+            const clearBtn = document.getElementById('settings-clear-cache-btn');
+            _fhPendingDataUsageAction = null;
+            if (panel) panel.classList.add('hidden');
+            if (confirmBar) confirmBar.classList.add('hidden');
+            if (chev) chev.style.transform = '';
+            if (clearBtn) clearBtn.classList.remove('hidden');
+        }
         function openSettingsPage() {
             const active = [...document.querySelectorAll('.app-view')].find(v => !v.classList.contains('hidden'));
             if (active && active.id !== 'view-settings') {
@@ -3151,15 +3647,13 @@
                 const picker = document.getElementById('attendance-class-picker');
                 fhLastNonSettingsPickerOpen = (active.id === 'view-attendance-root' && picker && !picker.classList.contains('hidden'));
             }
-            const confirmBox = document.getElementById('settings-clear-confirm-box');
-            const clearBtn = document.getElementById('settings-clear-cache-btn');
-            if (confirmBox) confirmBox.classList.add('hidden');
-            if (clearBtn) clearBtn.classList.remove('hidden');
+            _fhResetDataUsageUI();
             showView('settings');
             if (typeof switchNavTabVisualOnly === 'function') switchNavTabVisualOnly('settings');
         }
 
         function closeSettingsPage(forceHome = true) {
+            _fhResetDataUsageUI();
             const target = 'home-root';
             showView(target);
             if (typeof switchNavTabVisualOnly === 'function') {
@@ -3167,19 +3661,206 @@
             }
         }
 
-        function promptClearCache() {
-            const clearBtn = document.getElementById('settings-clear-cache-btn');
-            const confirmBox = document.getElementById('settings-clear-confirm-box');
-            if (clearBtn) clearBtn.classList.add('hidden');
-            if (confirmBox) confirmBox.classList.remove('hidden');
+        function toggleDataUsagePanel() {
+            const panel = document.getElementById('settings-clear-confirm-box');
+            const chev = document.getElementById('settings-data-usage-chevron');
+            if (!panel) return;
+            const willOpen = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !willOpen);
+            if (!willOpen) cancelDataUsageConfirm();
+            if (chev) chev.style.transform = willOpen ? 'rotate(90deg)' : '';
+            if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
         }
+        window.toggleDataUsagePanel = toggleDataUsagePanel;
 
-        function cancelClearCachePrompt() {
-            const clearBtn = document.getElementById('settings-clear-cache-btn');
-            const confirmBox = document.getElementById('settings-clear-confirm-box');
-            if (confirmBox) confirmBox.classList.add('hidden');
-            if (clearBtn) clearBtn.classList.remove('hidden');
+        function promptDataUsageAction(action) {
+            _fhPendingDataUsageAction = action;
+            const confirmBar = document.getElementById('settings-data-usage-confirm');
+            const confirmText = document.getElementById('settings-data-usage-confirm-text');
+            const confirmBtn = document.getElementById('settings-clear-confirm-btn');
+            const msgs = {
+                file: 'Clear all cached files and local app data? Your saved password will stay.',
+                password: 'Clear your saved password and sign out? Cached files will stay.',
+                all: 'Clear all cached files, local data, and saved password?'
+            };
+            const btnLabels = { file: 'Clear File', password: 'Clear Password', all: 'Clear All' };
+            if (confirmText) confirmText.textContent = msgs[action] || msgs.file;
+            if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = btnLabels[action] || 'Clear'; }
+            if (confirmBar) confirmBar.classList.remove('hidden');
+            if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
         }
+        window.promptDataUsageAction = promptDataUsageAction;
+
+        function cancelDataUsageConfirm() {
+            _fhPendingDataUsageAction = null;
+            const confirmBar = document.getElementById('settings-data-usage-confirm');
+            if (confirmBar) confirmBar.classList.add('hidden');
+        }
+        window.cancelDataUsageConfirm = cancelDataUsageConfirm;
+
+        function promptClearCache() { toggleDataUsagePanel(); }
+        function cancelClearCachePrompt() { _fhResetDataUsageUI(); }
+
+        async function executeDataUsageAction() {
+            const action = _fhPendingDataUsageAction || 'file';
+            if (action === 'password') {
+                await clearSavedPasswordData();
+            } else if (action === 'all') {
+                await clearAllAppData();
+            } else {
+                await confirmClearCache();
+            }
+        }
+        window.executeDataUsageAction = executeDataUsageAction;
+
+        async function clearSavedPasswordData() {
+            const btn = document.getElementById('settings-clear-confirm-btn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
+            try {
+                fhSessionPassword = '';
+                fhSetSessionActive(false);
+                try { window.localStorage.removeItem(FH_OFFLINE_AUTH_KEY); } catch (e) {}
+                try { window.localStorage.removeItem(FH_SESSION_ACTIVE_KEY); } catch (e) {}
+                try {
+                    const allKeys = [];
+                    for (let i = 0; i < window.localStorage.length; i++) {
+                        const k = window.localStorage.key(i);
+                        if (k) allKeys.push(k);
+                    }
+                    allKeys.forEach(k => {
+                        if (k.startsWith('firebase:authUser') || k.startsWith('firebase:redirectUser') || k.startsWith('firebase:persistence')) {
+                            try { window.localStorage.removeItem(k); } catch (e) {}
+                        }
+                    });
+                } catch (e) {}
+                try {
+                    const db = await idbOpen();
+                    await new Promise((res) => {
+                        const tx = db.transaction(IDB_STORE, 'readwrite');
+                        const store = tx.objectStore(IDB_STORE);
+                        store.delete('__fh_offline_auth__');
+                        store.delete('__fh_session_active__');
+                        tx.oncomplete = res;
+                        tx.onerror = res;
+                        tx.onabort = res;
+                    });
+                } catch (e) {}
+                if (typeof fbInitialized !== 'undefined' && fbInitialized && fb && fb.auth) {
+                    try { await fb.signOut(fb.auth); } catch (e) {}
+                }
+                fbReady = false;
+                try { unsubscribeAllCloudListeners(); } catch (e) {}
+                try { if (typeof closeCam === 'function') closeCam(); } catch (e) {}
+                _fhResetDataUsageUI();
+                try { closeSettingsPage(true); } catch (e) {}
+                showFirebaseLogin('');
+                showToastApp('Saved password cleared');
+            } catch (e) {
+                console.warn('Clear password error:', e);
+                showToastApp('Error clearing password');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Clear'; }
+            }
+        }
+        window.clearSavedPasswordData = clearSavedPasswordData;
+
+        async function clearAllAppData() {
+            const btn = document.getElementById('settings-clear-confirm-btn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
+            try {
+                fhSessionPassword = '';
+                fhSetSessionActive(false);
+                try { unsubscribeAllCloudListeners(); } catch (e) {}
+                if (typeof fhRosterMirrorTimer !== 'undefined' && fhRosterMirrorTimer) {
+                    clearTimeout(fhRosterMirrorTimer);
+                    fhRosterMirrorTimer = null;
+                }
+                try {
+                    if (window.caches && caches.keys) {
+                        const keys = await caches.keys();
+                        await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+                    }
+                } catch (e) {}
+                try {
+                    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                        const regs = await navigator.serviceWorker.getRegistrations();
+                        await Promise.all(regs.map(r => r.unregister().catch(() => false)));
+                    }
+                } catch (e) {}
+                try { window.localStorage.clear(); } catch (e) {}
+                try {
+                    const sKeys = [];
+                    for (let i = 0; i < window.sessionStorage.length; i++) {
+                        const k = window.sessionStorage.key(i);
+                        if (k && k !== 'fh_cache_clean_v14') sKeys.push(k);
+                    }
+                    sKeys.forEach(k => { try { window.sessionStorage.removeItem(k); } catch (e) {} });
+                } catch (e) {}
+                try {
+                    const db = await idbOpen();
+                    await new Promise((res) => {
+                        const tx = db.transaction(IDB_STORE, 'readwrite');
+                        tx.objectStore(IDB_STORE).clear();
+                        tx.oncomplete = res;
+                        tx.onerror = res;
+                        tx.onabort = res;
+                    });
+                    await idbSet('__fh_lazy_sync_mode__', '1');
+                } catch (e) {}
+                try {
+                    if (window.indexedDB && typeof window.indexedDB.databases === 'function') {
+                        const dbs = await window.indexedDB.databases();
+                        for (const info of (dbs || [])) {
+                            const name = info && info.name ? String(info.name) : '';
+                            if (!name || name === IDB_NAME) continue;
+                            if (name.endsWith('AttendanceBackup') || name === 'freHaymanotBackup') continue;
+                            try { window.indexedDB.deleteDatabase(name); } catch (de) {}
+                        }
+                    }
+                } catch (e) {}
+                if (typeof fbInitialized !== 'undefined' && fbInitialized && fb && fb.auth) {
+                    try { await fb.signOut(fb.auth); } catch (e) {}
+                }
+                fbReady = false;
+                if (typeof scanSessions === 'object' && scanSessions) {
+                    Object.values(scanSessions).forEach(s => { if (s && s.timer) clearInterval(s.timer); });
+                }
+                try { if (typeof closeCam === 'function') closeCam(); } catch (e) {}
+                try { if (typeof hideCountdownUI === 'function') hideCountdownUI(); } catch (e) {}
+                students = [];
+                scanSessions = {};
+                if (typeof classScanDurations !== 'undefined') classScanDurations = {};
+                currentClass = null;
+                currentStudentId = null;
+                base64Image = null;
+                if (typeof editingStudentId !== 'undefined') editingStudentId = null;
+                exportContext = null;
+                confirmAction = null;
+                _autoOpened = true;
+                fhLoadedClasses = new Set();
+                fhLoadedDetails = new Set();
+                fhLoadedAttClasses = new Set();
+                fhLoadedMarkClasses = new Set();
+                fhLoadedHistoryClasses = new Set();
+                fhLazyModeMemory = true;
+                try { localStorage.setItem(FH_LAZY_KEY, '1'); } catch (e) {}
+                ['class-students-container', 'student-id-card', 'attendance-table-body', 'history-list-container', 'history-table-container', 'updated-records-list', 'updated-records-detail'].forEach(domId => {
+                    const el = document.getElementById(domId);
+                    if (el) el.innerHTML = '';
+                });
+                _fhResetDataUsageUI();
+                try { closeSettingsPage(true); } catch (e) {}
+                try { refreshVisibleViews(); } catch (e) {}
+                showFirebaseLogin('');
+                showToastApp('All local data & password cleared');
+            } catch (e) {
+                console.warn('Clear all error:', e);
+                showToastApp('Error clearing data');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Clear'; }
+            }
+        }
+        window.clearAllAppData = clearAllAppData;
 
         async function idbClearDataPreservingAuth() {
             try {
@@ -3551,38 +4232,119 @@
         }
 
         // ---- Universal Phone Back Button Manager ----
-        function fhCanGoBack() {
-            const authOv = document.getElementById('fh-auth-overlay');
-            if (authOv && authOv.classList.contains('active')) return false;
-
-            const popups = ['att-time-popup', 'sex-picker', 'class-picker'];
-            for (const pid of popups) {
-                const el = document.getElementById(pid);
-                if (el && !el.classList.contains('hidden')) return true;
+        function fhRecordViewChange(prevId, nextViewId) {
+            if (_fhRestoringHistory || !nextViewId) return;
+            if (nextViewId === 'home-root') {
+                _fhViewStack = [];
+                return;
             }
-            const modals = ['confirm-modal', 'archive-title-modal', 'export-title-modal', 'update-reason-modal', 'id-preview-overlay', 'camera-modal', 'history-view-modal', 'history-modal', 'updated-records-modal'];
-            for (const mid of modals) {
-                const el = document.getElementById(mid);
-                if (el && el.classList.contains('active')) return true;
+            if (!prevId || prevId === 'view-' + nextViewId) return;
+            const prevView = prevId.replace(/^view-/, '');
+            const picker = document.getElementById('attendance-class-picker');
+            const prevPickerOpen = !!(prevView === 'attendance-root' && picker && !picker.classList.contains('hidden'));
+            const top = _fhViewStack[_fhViewStack.length - 1];
+            if (!top || top.view !== prevView || top.pickerOpen !== prevPickerOpen) {
+                _fhViewStack.push({ view: prevView, pickerOpen: prevPickerOpen });
+                if (_fhViewStack.length > 20) _fhViewStack.shift();
             }
-            const customModal = document.getElementById('customModal');
-            if (customModal && !customModal.classList.contains('hidden')) return true;
-
-            const active = [...document.querySelectorAll('.app-view')].find(v => !v.classList.contains('hidden'));
-            if (!active) return false;
-            const id = active.id;
-            if (id === 'view-settings') return true;
-            if (id !== 'view-home-root') return true;
-            return false;
         }
 
-        function fhSyncBackHistory() {
+        function fhRestoreViewState(entry) {
+            if (!entry || !entry.view) return false;
+            _fhRestoringHistory = true;
             try {
-                const authOpen = document.getElementById('fh-auth-overlay')?.classList.contains('active');
-                if ((fhCanGoBack() || authOpen) && !_fhGuardPushed) {
-                    window.history.pushState({ fhGuard: true }, '');
-                    _fhGuardPushed = true;
+                if (entry.view === 'attendance-root') {
+                    const actions = document.getElementById('attendance-mode-actions');
+                    const picker = document.getElementById('attendance-class-picker');
+                    if (entry.pickerOpen) {
+                        if (actions) actions.classList.add('hidden');
+                        if (picker) picker.classList.remove('hidden');
+                    } else if (typeof backToAttendanceModes === 'function') {
+                        backToAttendanceModes();
+                    }
                 }
+                showView(entry.view);
+                if (typeof switchNavTabVisualOnly === 'function') {
+                    if (entry.view === 'settings') switchNavTabVisualOnly('settings');
+                    else if (['class-root', 'class-list', 'student-detail'].includes(entry.view)) switchNavTabVisualOnly('class');
+                    else if (['attendance-root', 'attendance-list'].includes(entry.view)) switchNavTabVisualOnly('attendance');
+                    else if (entry.view === 'new-root') switchNavTabVisualOnly('new');
+                    else switchNavTabVisualOnly('');
+                }
+            } finally {
+                _fhRestoringHistory = false;
+            }
+            return true;
+        }
+
+        function fhBackDepth() {
+            const authOv = document.getElementById('fh-auth-overlay');
+            if (authOv && authOv.classList.contains('active')) return 1;
+
+            let depth = 0;
+            for (const pid of ['att-time-popup', 'sex-picker', 'class-picker']) {
+                const el = document.getElementById(pid);
+                if (el && !el.classList.contains('hidden')) depth++;
+            }
+            const settingsView = document.getElementById('view-settings');
+            const clearBox = document.getElementById('settings-clear-confirm-box');
+            const duConfirm = document.getElementById('settings-data-usage-confirm');
+            if (settingsView && !settingsView.classList.contains('hidden') && clearBox && !clearBox.classList.contains('hidden')) {
+                depth++;
+                if (duConfirm && !duConfirm.classList.contains('hidden')) depth++;
+            }
+
+            const modals = ['update-reason-modal', 'confirm-modal', 'archive-title-modal', 'export-title-modal', 'id-preview-overlay', 'camera-modal', 'history-view-modal', 'history-modal', 'updated-records-modal'];
+            for (const mid of modals) {
+                const el = document.getElementById(mid);
+                if (el && el.classList.contains('active')) {
+                    depth++;
+                    if (mid === 'updated-records-modal') {
+                        const detail = el.querySelector('#updated-records-detail');
+                        if (detail && !detail.classList.contains('hidden')) depth++;
+                    }
+                }
+            }
+            const customModal = document.getElementById('customModal');
+            if (customModal && !customModal.classList.contains('hidden')) depth++;
+
+            const active = [...document.querySelectorAll('.app-view')].find(v => !v.classList.contains('hidden'));
+            if (active && active.id !== 'view-home-root') {
+                depth += Math.max(1, _fhViewStack.length);
+                if (active.id === 'view-new-root') {
+                    const step2 = document.getElementById('form-step-2');
+                    if (step2 && !step2.classList.contains('hidden')) depth++;
+                }
+                if (FH_APP_CFG.isFre && active.id === 'view-attendance-root') {
+                    const picker = document.getElementById('attendance-class-picker');
+                    if (picker && !picker.classList.contains('hidden')) depth++;
+                }
+            }
+            return Math.min(depth, 12);
+        }
+
+        function fhCanGoBack() {
+            return fhBackDepth() > 0;
+        }
+
+        function fhSyncBackHistory(forceFallback = false) {
+            try {
+                const target = fhBackDepth();
+                if (target <= 0) {
+                    _fhGuardPushed = false;
+                    return;
+                }
+                if (forceFallback && _fhGuardCount === 0) {
+                    window.history.pushState({ fhGuard: true, d: 1 }, '');
+                    _fhGuardCount = 1;
+                    _fhGuardPushed = true;
+                    return;
+                }
+                while (_fhGuardCount < target) {
+                    _fhGuardCount++;
+                    window.history.pushState({ fhGuard: true, d: _fhGuardCount }, '');
+                }
+                _fhGuardPushed = _fhGuardCount > 0;
             } catch (e) {}
         }
 
@@ -3595,7 +4357,13 @@
                 const el = document.getElementById(pid);
                 if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); return true; }
             }
-            // 2. Topmost modals
+            // 2. Topmost modals (strict z-index / visual stack order)
+            const updReason = document.getElementById('update-reason-modal');
+            if (updReason && updReason.classList.contains('active')) {
+                updReason.classList.remove('active');
+                delete updReason.dataset.sid; delete updReason.dataset.mi; delete updReason.dataset.type; delete updReason.dataset.old; delete updReason.dataset.permission;
+                return true;
+            }
             const confirmModal = document.getElementById('confirm-modal');
             if (confirmModal && confirmModal.classList.contains('active')) {
                 confirmModal.classList.remove('active');
@@ -3612,20 +4380,9 @@
                 exportMod.classList.remove('active');
                 return true;
             }
-            const updReason = document.getElementById('update-reason-modal');
-            if (updReason && updReason.classList.contains('active')) {
-                updReason.classList.remove('active');
-                delete updReason.dataset.sid; delete updReason.dataset.mi; delete updReason.dataset.type; delete updReason.dataset.old; delete updReason.dataset.permission;
-                return true;
-            }
             const idPrev = document.getElementById('id-preview-overlay');
             if (idPrev && idPrev.classList.contains('active')) {
                 closeIDPreview();
-                return true;
-            }
-            const customMod = document.getElementById('customModal');
-            if (customMod && !customMod.classList.contains('hidden')) {
-                hideModal();
                 return true;
             }
             const camMod = document.getElementById('camera-modal');
@@ -3655,12 +4412,55 @@
                 updRec.classList.remove('active');
                 return true;
             }
+            const customMod = document.getElementById('customModal');
+            if (customMod && !customMod.classList.contains('hidden')) {
+                hideModal();
+                return true;
+            }
 
-            // 3. Views & Sub-steps
+            // 3. In-view sub-steps (before leaving the view)
             const active = [...document.querySelectorAll('.app-view')].find(v => !v.classList.contains('hidden'));
             if (!active) return false;
             const id = active.id;
 
+            if (id === 'view-settings') {
+                const duConfirm = document.getElementById('settings-data-usage-confirm');
+                if (duConfirm && !duConfirm.classList.contains('hidden')) {
+                    cancelDataUsageConfirm();
+                    return true;
+                }
+                const clearBox = document.getElementById('settings-clear-confirm-box');
+                if (clearBox && !clearBox.classList.contains('hidden')) {
+                    cancelClearCachePrompt();
+                    return true;
+                }
+            }
+            if (id === 'view-new-root') {
+                const step2 = document.getElementById('form-step-2');
+                if (step2 && !step2.classList.contains('hidden')) {
+                    goToStep(1);
+                    return true;
+                }
+                if (typeof editingStudentId !== 'undefined' && editingStudentId) {
+                    cancelEditStudent();
+                    return true;
+                }
+            }
+            if (id === 'view-attendance-root' && FH_APP_CFG.isFre) {
+                const picker = document.getElementById('attendance-class-picker');
+                if (picker && !picker.classList.contains('hidden')) {
+                    backToAttendanceModes();
+                    return true;
+                }
+            }
+
+            // 4. Real navigation stack return to exact previous screen
+            if (_fhViewStack.length > 0) {
+                const prev = _fhViewStack.pop();
+                return fhRestoreViewState(prev);
+            }
+
+            // 5. Fallback hierarchy if stack is empty
             if (id === 'view-settings') {
                 closeSettingsPage(true);
                 return true;
@@ -3691,24 +4491,10 @@
                 return true;
             }
             if (id === 'view-attendance-root') {
-                const picker = document.getElementById('attendance-class-picker');
-                if (picker && !picker.classList.contains('hidden')) {
-                    backToAttendanceModes();
-                    return true;
-                }
                 showView('home-root');
                 return true;
             }
             if (id === 'view-new-root') {
-                const step2 = document.getElementById('form-step-2');
-                if (step2 && !step2.classList.contains('hidden')) {
-                    goToStep(1);
-                    return true;
-                }
-                if (typeof editingStudentId !== 'undefined' && editingStudentId) {
-                    cancelEditStudent();
-                    return true;
-                }
                 showView('home-root');
                 return true;
             }
@@ -3716,21 +4502,27 @@
         }
 
         window.addEventListener('popstate', () => {
-            _fhGuardPushed = false;
-            fhHandleBackStep();
-            setTimeout(fhSyncBackHistory, 20);
+            if (_fhGuardCount > 0) _fhGuardCount--;
+            _fhGuardPushed = _fhGuardCount > 0;
+            const handled = fhHandleBackStep();
+            if (handled && fhCanGoBack()) fhSyncBackHistory(true);
         });
         document.addEventListener('backbutton', (e) => {
-            const authOpen = document.getElementById('fh-auth-overlay')?.classList.contains('active');
-            if (fhCanGoBack() || authOpen) {
+            if (fhCanGoBack()) {
                 e.preventDefault();
                 e.stopPropagation();
                 fhHandleBackStep();
-                fhSyncBackHistory();
+                if (fhCanGoBack()) fhSyncBackHistory(true);
             }
         }, false);
-        document.addEventListener('click', () => { setTimeout(fhSyncBackHistory, 0); }, true);
-        document.addEventListener('touchend', () => { setTimeout(fhSyncBackHistory, 0); }, { passive: true, capture: true });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && fhCanGoBack()) {
+                e.preventDefault();
+                fhHandleBackStep();
+            }
+        });
+        document.addEventListener('click', () => { fhSyncBackHistory(); setTimeout(fhSyncBackHistory, 0); }, true);
+        document.addEventListener('touchend', () => { fhSyncBackHistory(); setTimeout(fhSyncBackHistory, 0); }, { passive: true, capture: true });
 
         // Track sync completion after online login
         async function syncAfterOnlineAuth() {
@@ -4290,6 +5082,7 @@
             showConfirm('Move to History', `Move Class ${currentClass} marks to History? The attendance table will be reset.`, () => {
                 archiveTitleInput.value = '';
                 archiveModal.classList.add('active');
+                if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
                 archiveTitleInput.focus();
             });
         }
@@ -4416,6 +5209,7 @@
             h += '</tbody></table>';
             document.getElementById('history-table-container').innerHTML = h;
             historyViewModalEl.classList.add('active');
+            if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
         }
 
         // ---- Export modal ----
@@ -4434,6 +5228,7 @@
                 document.getElementById('doc-file-title').value = '';
             }
             exportModal.classList.add('active');
+            if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
         }
         document.getElementById('export-cancel-btn').onclick = () => exportModal.classList.remove('active');
         document.getElementById('export-download-btn').onclick = () => {
@@ -4597,8 +5392,8 @@
         initApp();
     </script>
 
-    <div id="pwa-tools" style="position:fixed;right:12px;bottom:12px;z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px Inter,Arial,sans-serif;pointer-events:none">
-      <button id="pwa-install" type="button" style="display:none;padding:9px 13px;border:0;border-radius:20px;background:#4f46e5;color:white;font-weight:700;pointer-events:auto">Install App</button>
+    <div id="pwa-tools" style="position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px 'Plus Jakarta Sans',sans-serif;pointer-events:none">
+      <button id="pwa-install" type="button" style="display:none;padding:8px 14px;border:1px solid rgba(129,140,248,0.4);border-radius:12px;background:rgba(79,70,229,0.92);backdrop-filter:blur(10px);color:white;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.4);pointer-events:auto">Install APK</button>
     </div>
     <script>
     (() => {
