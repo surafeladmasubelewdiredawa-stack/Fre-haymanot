@@ -562,28 +562,6 @@
         #fh-auth-overlay.auth-loading #fh-auth-submit { opacity: 0.65; pointer-events: none; }
 </style>
 
-    <script>
-    // One-time cleanup: remove stale app/service-worker caches so the latest HTML and
-    // 1.png, 2.png, 3.png are fetched. Service-worker registration is disabled
-    // here until its sw.js cache list is updated to the same asset names.
-    (async () => {
-      try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map(r => r.unregister()));
-        }
-        if (window.caches && caches.keys) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map(k => caches.delete(k)));
-        }
-        if (!sessionStorage.getItem('fh_cache_clean_v14')) {
-          sessionStorage.setItem('fh_cache_clean_v14', '1');
-          location.reload();
-        }
-      } catch (e) { console.warn('Cache cleanup:', e); }
-    })();
-    </script>
-
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
     <div id="fh-auth-overlay" class="active" role="dialog" aria-modal="true" aria-label="Log In">
@@ -819,6 +797,14 @@
                     </div>
                 </div>
 
+                <div id="settings-install-card" class="apk-surface p-3 hidden">
+                    <button id="settings-install-app-btn" type="button" onclick="window.fhTriggerInstall && window.fhTriggerInstall()" class="w-full min-h-[50px] px-2.5 py-2 rounded-xl hover:bg-white/[0.04] active:scale-[0.99] flex items-center gap-3 text-left transition-all">
+                        <span class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-download text-base"></i></span>
+                        <span class="text-base font-semibold text-white flex-1">Install App</span>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-400"></i>
+                    </button>
+                </div>
+
                 <div class="apk-surface p-5">
                     <div class="flex items-center gap-3 mb-2">
                         <div class="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/25 text-red-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-shield text-sm"></i></div>
@@ -992,12 +978,12 @@
         });
 
         const ID_LAYOUT = {
-            churchName: { fontSize: "13px", fontWeight: "800", color: "#1e3a8a", marginTop: "-5px", marginBottom: "4px", marginLeft: "0px", marginRight: "0px" },
+            churchName: { fontSize: "13px", fontWeight: "800", color: "#1e3a8a", marginTop: "5px", marginBottom: "4px", marginLeft: "0px", marginRight: "0px" },
             classNameText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             detailsText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px #EdB200", borderWidth: "3", borderColor: "#EdB200", borderStyle: "dotted", ringGap: "4px", marginTop: "35px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
-            logoAboveName: { size: 34, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
-            qrLogo: { size: 48, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
+            logoAboveName: { size: 44, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
+            qrLogo: { size: 64, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
             qrCode: { width: 180, height: 180, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
             emergencyText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelFontSize: "10px", marginTop: "0px", marginBottom: "0px", marginLeft: "-10px", marginRight: "0px" }
         };
@@ -1400,16 +1386,6 @@
                     <i class="fa-solid fa-ellipsis"></i><span>More</span>
                   </button>
                 </div>
-                <details class="id-layout-settings">
-                  <summary><span>Before Download / Preview Settings</span><span class="text-indigo-300">⌄</span></summary>
-                  <p class="text-xs text-gray-400 mt-2">እዚህ የሚቀየሩት Preview እና በገጹ ላይ ያለውን ID ብቻ ይቀይራሉ።</p>
-                  <div id="id-preview-layout-fields" class="id-layout-fields"></div>
-                </details>
-                <details class="id-layout-settings">
-                  <summary><span>Downloaded PNG Settings</span><span class="text-amber-300">⌄</span></summary>
-                  <p class="text-xs text-gray-400 mt-2">እዚህ የሚቀየሩት Download የሚደረገውን PNG ብቻ ይቀይራሉ።</p>
-                  <div id="id-download-layout-fields" class="id-layout-fields"></div>
-                </details>
                 <div id="student-more-actions" class="hidden w-full flex-col gap-2 mt-3">
                   <button onclick="editCurrentStudent()" class="w-full bg-indigo-700 hover:bg-indigo-600 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-pen-to-square"></i> Edit ID</button>
                   <button onclick="deleteCurrentStudent()" class="w-full bg-red-700 hover:bg-red-600 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-trash"></i> Delete</button>
@@ -2706,11 +2682,12 @@
             try {
                 const qr = new QRCodeStyling({
                     width: q.width, height: q.height, type: 'svg', data: idQRData(student), image: logoSource,
+                    qrOptions: { errorCorrectionLevel: 'H' },
                     dotsOptions: { color: q.dotsColor, type: q.dotsType },
                     cornersSquareOptions: { color: q.cornersSquareColor, type: q.cornersSquareType },
                     cornersDotOptions: { color: q.cornersDotColor, type: q.cornersDotType },
                     backgroundOptions: { color: q.bgColor },
-                    imageOptions: { crossOrigin: 'anonymous', hideBackgroundDots: true, imageSize: Math.min(0.32, Math.max(0.08, LP.size / q.width)), margin: 0 }
+                    imageOptions: { crossOrigin: 'anonymous', hideBackgroundDots: true, imageSize: Math.min(0.38, Math.max(0.08, LP.size / q.width)), margin: 0 }
                 });
                 qr.append(holder);
                 await new Promise(resolve => setTimeout(resolve, 250));
@@ -3781,12 +3758,6 @@
                         await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
                     }
                 } catch (e) {}
-                try {
-                    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
-                        const regs = await navigator.serviceWorker.getRegistrations();
-                        await Promise.all(regs.map(r => r.unregister().catch(() => false)));
-                    }
-                } catch (e) {}
                 try { window.localStorage.clear(); } catch (e) {}
                 try {
                     const sKeys = [];
@@ -3910,12 +3881,6 @@
                         await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
                     }
                 } catch (e) { console.warn('CacheStorage clear skipped:', e); }
-                try {
-                    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
-                        const regs = await navigator.serviceWorker.getRegistrations();
-                        await Promise.all(regs.map(r => r.unregister().catch(() => false)));
-                    }
-                } catch (e) { console.warn('ServiceWorker unregister skipped:', e); }
 
                 // 2. Sweep ALL APK/browser localStorage data keys (keep only login/session auth)
                 try {
@@ -5393,16 +5358,75 @@
     </script>
 
     <div id="pwa-tools" style="position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px 'Plus Jakarta Sans',sans-serif;pointer-events:none">
-      <button id="pwa-install" type="button" style="display:none;padding:8px 14px;border:1px solid rgba(129,140,248,0.4);border-radius:12px;background:rgba(79,70,229,0.92);backdrop-filter:blur(10px);color:white;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.4);pointer-events:auto">Install APK</button>
+      <button id="pwa-install" type="button" style="display:none;padding:8px 14px;border:1px solid rgba(129,140,248,0.4);border-radius:12px;background:rgba(79,70,229,0.92);backdrop-filter:blur(10px);color:white;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.4);pointer-events:auto">Install App</button>
     </div>
     <script>
     (() => {
-      const btn=document.getElementById('pwa-install');
-      let installEvent=null;
-      addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;btn.style.display='block';});
-      btn.addEventListener('click',async()=>{if(!installEvent)return;installEvent.prompt();await installEvent.userChoice;installEvent=null;btn.style.display='none';});
-      addEventListener('appinstalled',()=>{btn.style.display='none';});
-      // Service worker disabled for this cache refresh build.
+      const btn = document.getElementById('pwa-install');
+      const settingsCard = document.getElementById('settings-install-card');
+      const isStandalone = () =>
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      const isIOS = () =>
+        /iphone|ipad|ipod/i.test(navigator.userAgent || '') && !window.MSStream;
+      let installEvent = null;
+
+      function updateInstallUI() {
+        if (isStandalone()) {
+          if (btn) btn.style.display = 'none';
+          if (settingsCard) settingsCard.classList.add('hidden');
+          return;
+        }
+        if (installEvent) {
+          if (btn) btn.style.display = 'block';
+          if (settingsCard) settingsCard.classList.remove('hidden');
+        } else if (isIOS()) {
+          if (btn) btn.style.display = 'none';
+          if (settingsCard) settingsCard.classList.remove('hidden');
+        } else {
+          if (btn) btn.style.display = 'none';
+          if (settingsCard) settingsCard.classList.add('hidden');
+        }
+      }
+
+      window.fhTriggerInstall = async () => {
+        if (installEvent) {
+          try {
+            installEvent.prompt();
+            await installEvent.userChoice;
+          } finally {
+            installEvent = null;
+            updateInstallUI();
+          }
+          return;
+        }
+        if (isIOS() && typeof showToastApp === 'function') {
+          showToastApp('Share button → Add to Home Screen');
+        }
+      };
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        installEvent = e;
+        updateInstallUI();
+      });
+      if (btn) btn.addEventListener('click', () => window.fhTriggerInstall());
+      window.addEventListener('appinstalled', () => {
+        installEvent = null;
+        updateInstallUI();
+      });
+      updateInstallUI();
+
+      if (
+        'serviceWorker' in navigator &&
+        (location.protocol === 'https:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1')
+      ) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+        });
+      }
     })();
     </script>
 </body>
