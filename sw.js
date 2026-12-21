@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fh-pwa-v2';
+const CACHE_NAME = 'fh-pwa-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ self.addEventListener('install', (event) => {
         CORE_ASSETS.map((url) =>
           fetch(new Request(url, { cache: 'reload' }))
             .then((res) => {
-              if (res && res.ok) return cache.put(url, res);
+              if (res && res.ok && !res.redirected) {
+                return cache.put(url, res);
+              }
             })
             .catch(() => undefined)
         )
@@ -62,40 +64,47 @@ self.addEventListener('fetch', (event) => {
 
   if (isNavigation) {
     event.respondWith(
-      fetch(req)
-        .then((response) => {
-          if (response && response.ok) {
+      (async () => {
+        try {
+          const response = await fetch(req);
+          if (response && response.ok && !response.redirected) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(req, copy).catch(() => {});
           }
           return response;
-        })
-        .catch(() =>
-          caches.match(req).then(
-            (cached) =>
-              cached ||
-              caches.match('./index.html') ||
-              caches.match('./') ||
-              caches.match('./Fre.html')
-          )
-        )
+        } catch {
+          return (
+            (await caches.match(req)) ||
+            (await caches.match('./index.html')) ||
+            (await caches.match('./')) ||
+            (await caches.match('./Fre.html')) ||
+            new Response('Offline', {
+              status: 503,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            })
+          );
+        }
+      })()
     );
     return;
   }
 
   event.respondWith(
-    caches.match(req).then((cached) => {
+    (async () => {
+      const cached = await caches.match(req);
       const fetchPromise = fetch(req)
-        .then((response) => {
-          if (response && response.ok) {
+        .then(async (response) => {
+          if (response && response.ok && !response.redirected) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(req, copy).catch(() => {});
           }
           return response;
         })
         .catch(() => cached);
 
       return cached || fetchPromise;
-    })
+    })()
   );
 });
