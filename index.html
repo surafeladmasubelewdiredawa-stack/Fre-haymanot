@@ -17,6 +17,28 @@
     <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
     <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
     <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png">
+    <script>
+      window.__fhDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__fhDeferredInstallPrompt = e;
+        if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__fhDeferredInstallPrompt = null;
+        if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
+      });
+      if (
+        'serviceWorker' in navigator &&
+        (location.protocol === 'https:' ||
+          location.hostname === 'localhost' ||
+          location.hostname === '127.0.0.1')
+      ) {
+        navigator.serviceWorker
+          .register('./sw.js', { scope: './', updateViaCache: 'none' })
+          .catch(function () {});
+      }
+    </script>
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
@@ -5367,7 +5389,6 @@
         window.navigator.standalone === true;
       const isIOS = () =>
         /iphone|ipad|ipod/i.test(navigator.userAgent || '') && !window.MSStream;
-      let installEvent = null;
 
       function updateInstallUI() {
         if (!settingsCard) return;
@@ -5377,47 +5398,34 @@
           settingsCard.classList.remove('hidden');
         }
       }
+      window.__fhUpdateInstallUI = updateInstallUI;
 
       window.fhTriggerInstall = async () => {
-        if (installEvent) {
+        const promptEvent = window.__fhDeferredInstallPrompt;
+        if (promptEvent) {
           try {
-            installEvent.prompt();
-            await installEvent.userChoice;
+            promptEvent.prompt();
+            await promptEvent.userChoice;
           } finally {
-            installEvent = null;
+            window.__fhDeferredInstallPrompt = null;
             updateInstallUI();
           }
           return;
         }
-        const msg = isIOS()
-          ? 'Share → Add to Home Screen'
-          : 'Open Chrome menu (⋮) → Install app';
+        let msg;
+        if (window.self !== window.top) {
+          msg = 'Open directly in Chrome (not preview) to install';
+        } else if (isIOS()) {
+          msg = 'Safari Share → Add to Home Screen';
+        } else {
+          msg = 'Use Chrome menu (⋮) → Install app';
+        }
         if (typeof showToastApp === 'function') {
           showToastApp(msg);
         }
       };
 
-      window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        installEvent = e;
-        updateInstallUI();
-      });
-      window.addEventListener('appinstalled', () => {
-        installEvent = null;
-        updateInstallUI();
-      });
       updateInstallUI();
-
-      if (
-        'serviceWorker' in navigator &&
-        (location.protocol === 'https:' ||
-          location.hostname === 'localhost' ||
-          location.hostname === '127.0.0.1')
-      ) {
-        navigator.serviceWorker
-          .register('./sw.js', { scope: './', updateViaCache: 'none' })
-          .catch(() => {});
-      }
     })();
     </script>
 </body>
