@@ -982,10 +982,10 @@
             churchName: { fontSize: "13px", fontWeight: "800", color: "#1e3a8a", marginTop: "5px", marginBottom: "4px", marginLeft: "0px", marginRight: "0px" },
             classNameText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             detailsText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelWidth: "80px", marginTop: "65px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
-            profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "3px dashed #EdB200", borderWidth: "3", borderColor: "#EdB200", borderStyle: "dashed", ringGap: "4px", marginTop: "35px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
+            profilePic: { width: "96px", height: "96px", borderRadius: "50%", border: "1.5px dashed #EdB200", borderWidth: "1.5", borderColor: "#EdB200", borderStyle: "dashed", ringGap: "4px", marginTop: "35px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px" },
             logoAboveName: { size: 39, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
             qrLogo: { size: 56, dx: 0, dy: 0, left: 0, right: 0, up: 0, down: 0 },
-            qrCode: { width: 180, height: 180, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
+            qrCode: { width: 204, height: 204, bgColor: "transparent", borderRadius: "0px", padding: "0px", marginTop: "0px", marginBottom: "0px", marginLeft: "0px", marginRight: "0px", dotsColor: "#000000", dotsType: "rounded", cornersSquareColor: "#000000", cornersSquareType: "extra-rounded", cornersDotColor: "#000000", cornersDotType: "dot" },
             emergencyText: { fontSize: "11px", fontWeight: "600", color: "#111827", labelColor: "#6b7280", labelFontSize: "10px", marginTop: "0px", marginBottom: "0px", marginLeft: "-10px", marginRight: "0px" }
         };
 
@@ -5359,12 +5359,8 @@
         initApp();
     </script>
 
-    <div id="pwa-tools" style="position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:99999;display:flex;gap:8px;align-items:center;font:600 12px 'Plus Jakarta Sans',sans-serif;pointer-events:none">
-      <button id="pwa-install" type="button" style="display:none;padding:8px 14px;border:1px solid rgba(129,140,248,0.4);border-radius:12px;background:rgba(79,70,229,0.92);backdrop-filter:blur(10px);color:white;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.4);pointer-events:auto">Install App</button>
-    </div>
     <script>
     (() => {
-      const btn = document.getElementById('pwa-install');
       const settingsCard = document.getElementById('settings-install-card');
       const isStandalone = () =>
         window.matchMedia('(display-mode: standalone)').matches ||
@@ -5374,20 +5370,15 @@
       let installEvent = null;
 
       function updateInstallUI() {
+        if (!settingsCard) return;
         if (isStandalone()) {
-          if (btn) btn.style.display = 'none';
-          if (settingsCard) settingsCard.classList.add('hidden');
+          settingsCard.classList.add('hidden');
           return;
         }
-        if (installEvent) {
-          if (btn) btn.style.display = 'block';
-          if (settingsCard) settingsCard.classList.remove('hidden');
-        } else if (isIOS()) {
-          if (btn) btn.style.display = 'none';
-          if (settingsCard) settingsCard.classList.remove('hidden');
+        if (installEvent || isIOS()) {
+          settingsCard.classList.remove('hidden');
         } else {
-          if (btn) btn.style.display = 'none';
-          if (settingsCard) settingsCard.classList.add('hidden');
+          settingsCard.classList.add('hidden');
         }
       }
 
@@ -5412,7 +5403,6 @@
         installEvent = e;
         updateInstallUI();
       });
-      if (btn) btn.addEventListener('click', () => window.fhTriggerInstall());
       window.addEventListener('appinstalled', () => {
         installEvent = null;
         updateInstallUI();
