@@ -17,15 +17,66 @@
     <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
     <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
     <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png">
+    <style>html.fh-installed #settings-install-card { display: none !important; }</style>
     <script>
       window.__fhDeferredInstallPrompt = null;
+      window.__fhInstalledKey = 'fh_pwa_installed_v1';
+      window.__fhDisplayModes = [
+        '(display-mode: standalone)',
+        '(display-mode: fullscreen)',
+        '(display-mode: minimal-ui)',
+        '(display-mode: window-controls-overlay)'
+      ];
+      window.__fhIsStandaloneMode = function () {
+        try {
+          if (window.navigator.standalone === true) return true;
+          if ((document.referrer || '').indexOf('android-app://') === 0) return true;
+          for (var i = 0; i < window.__fhDisplayModes.length; i++) {
+            if (window.matchMedia && window.matchMedia(window.__fhDisplayModes[i]).matches) return true;
+          }
+        } catch (e) {}
+        return false;
+      };
+      window.__fhIsAppInstalled = function () {
+        if (window.__fhIsStandaloneMode()) return true;
+        try {
+          return localStorage.getItem(window.__fhInstalledKey) === '1';
+        } catch (e) {
+          return false;
+        }
+      };
+      window.__fhSyncInstalledClass = function () {
+        var installed = window.__fhIsAppInstalled();
+        if (document.documentElement) {
+          document.documentElement.classList.toggle('fh-installed', installed);
+        }
+        return installed;
+      };
+      window.__fhSyncInstalledClass();
+      if (window.matchMedia) {
+        window.__fhDisplayModes.forEach(function (q) {
+          var mq = window.matchMedia(q);
+          var onChange = function () {
+            window.__fhSyncInstalledClass();
+            if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
+          };
+          if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+          else if (typeof mq.addListener === 'function') mq.addListener(onChange);
+        });
+      }
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         window.__fhDeferredInstallPrompt = e;
+        if (!window.__fhIsStandaloneMode()) {
+          try { localStorage.removeItem(window.__fhInstalledKey); } catch (err) {}
+        }
+        window.__fhSyncInstalledClass();
         if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
       });
       window.addEventListener('appinstalled', function () {
         window.__fhDeferredInstallPrompt = null;
+        try { localStorage.setItem(window.__fhInstalledKey, '1'); } catch (err) {}
+        window.__fhSyncInstalledClass();
         if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
       });
       if (
@@ -2468,15 +2519,24 @@
         //   is rendered ON TOP of the template image.
         // ============================================================
         const ID_CHURCH_TITLE = 'Mekane semaet K/Estifanos Betekrstiyan fre Haymanot S/T/Bet';
-        const ID_CARD_W = 768, ID_CARD_H = 480, ID_S = 2;
+        const ID_CARD_W = 768, ID_CARD_H = 480, ID_S = 2, ID_EXPORT_SCALE = 4;
 
         function loadImgSafe(src) { return new Promise(res => { if (!src) return res(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; }); }
-        function svgToImg(svgEl) {
+        function svgToImg(svgEl, targetW, targetH) {
             return new Promise(res => {
                 if (!svgEl) return res(null);
                 try {
-                    ensureQrViewBox(svgEl);
-                    let s = new XMLSerializer().serializeToString(svgEl);
+                    const clone = svgEl.cloneNode(true);
+                    const origW = parseFloat(clone.getAttribute('width')) || ID_LAYOUT.qrCode.width;
+                    const origH = parseFloat(clone.getAttribute('height')) || ID_LAYOUT.qrCode.height;
+                    if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', '0 0 ' + origW + ' ' + origH);
+                    clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+                    const outW = Math.max(1, Math.round(targetW || origW * ID_EXPORT_SCALE));
+                    const outH = Math.max(1, Math.round(targetH || origH * ID_EXPORT_SCALE));
+                    clone.setAttribute('width', String(outW));
+                    clone.setAttribute('height', String(outH));
+                    clone.removeAttribute('style');
+                    let s = new XMLSerializer().serializeToString(clone);
                     if (s.indexOf('xmlns=') === -1) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
                     const im = new Image();
                     im.onload = () => res(im); im.onerror = () => res(null);
@@ -2510,7 +2570,51 @@
         function drawImageCover(ctx, img, x, y, w, h) {
             const s = Math.max(w / img.width, h / img.height);
             const sw = w / s, sh = h / s;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+        }
+        function drawImageSharp(ctx, img, x, y, w, h, outScale = ID_EXPORT_SCALE) {
+            const srcW = img.naturalWidth || img.width || 0;
+            const srcH = img.naturalHeight || img.height || 0;
+            const dx = Math.round(x * outScale);
+            const dy = Math.round(y * outScale);
+            const targetW = Math.max(1, Math.round(w * outScale));
+            const targetH = Math.max(1, Math.round(h * outScale));
+            const drawOnPhys = (src, sw, sh) => {
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                if (sw && sh) ctx.drawImage(src, 0, 0, sw, sh, dx, dy, targetW, targetH);
+                else ctx.drawImage(src, dx, dy, targetW, targetH);
+                ctx.restore();
+            };
+            if (!srcW || !srcH || (srcW <= targetW * 2 && srcH <= targetH * 2)) {
+                drawOnPhys(img, srcW, srcH);
+                return;
+            }
+            try {
+                let curW = srcW, curH = srcH;
+                let srcCanvas = img;
+                while (curW * 0.5 > targetW && curH * 0.5 > targetH) {
+                    const nextW = Math.max(targetW, Math.round(curW * 0.5));
+                    const nextH = Math.max(targetH, Math.round(curH * 0.5));
+                    const step = document.createElement('canvas');
+                    step.width = nextW;
+                    step.height = nextH;
+                    const sctx = step.getContext('2d');
+                    sctx.imageSmoothingEnabled = true;
+                    sctx.imageSmoothingQuality = 'high';
+                    sctx.drawImage(srcCanvas, 0, 0, curW, curH, 0, 0, nextW, nextH);
+                    srcCanvas = step;
+                    curW = nextW;
+                    curH = nextH;
+                }
+                drawOnPhys(srcCanvas, curW, curH);
+            } catch (e) {
+                drawOnPhys(img, 0, 0);
+            }
         }
         function paintFallbackFace(ctx, isBack) {
             const g = ctx.createLinearGradient(0, 0, 0, ID_CARD_H);
@@ -2523,9 +2627,12 @@
         }
 
         async function composeIDFace(student, side, qrSvgEl, layout = ID_LAYOUT) {
-            const L = layout, S = ID_S, W = ID_CARD_W, H = ID_CARD_H;
-            const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+            const L = layout, S = ID_S, W = ID_CARD_W, H = ID_CARD_H, OUT_S = ID_EXPORT_SCALE;
+            const cv = document.createElement('canvas'); cv.width = W * OUT_S; cv.height = H * OUT_S;
             const ctx = cv.getContext('2d');
+            ctx.scale(OUT_S, OUT_S);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
             roundRectPath(ctx, 0, 0, W, H, 32); ctx.save(); ctx.clip();
             const tpl = await loadLocalImg(ID_TPL_FILES[side]);
             if (tpl) drawImageCover(ctx, tpl, 0, 0, W, H); else paintFallbackFace(ctx, side === 'back');
@@ -2561,7 +2668,7 @@
                 const churchRight = PAD + px(L.churchName, 'marginRight') * S;
                 if (ID_LOGO_IMG) {
                     const ir = Math.min(logoHeaderS / ID_LOGO_IMG.naturalWidth, logoHeaderS / ID_LOGO_IMG.naturalHeight);
-                    ctx.drawImage(ID_LOGO_IMG, churchLeft + LPHeader.dx * S, y + LPHeader.dy * S, ID_LOGO_IMG.naturalWidth * ir, ID_LOGO_IMG.naturalHeight * ir);
+                    drawImageSharp(ctx, ID_LOGO_IMG, churchLeft + LPHeader.dx * S, y + LPHeader.dy * S, ID_LOGO_IMG.naturalWidth * ir, ID_LOGO_IMG.naturalHeight * ir, OUT_S);
                 }
                 const titleX = churchLeft + headerLogoW;
                 const titleW = Math.max(20, W - PAD - churchRight - titleX);
@@ -2667,9 +2774,9 @@
                     ctx.fillText(truncateToWidth(ctx, g[1], emMaxW), emX, gy);
                     gy += valH + grpGap;
                 });
-                const qrImg = await svgToImg(qrSvgEl);
+                const qrImg = await svgToImg(qrSvgEl, qrW * OUT_S, qrH * OUT_S);
                 const qy = (H - qrH) / 2 + px(L.qrCode, 'marginTop') * S - px(L.qrCode, 'marginBottom') * S;
-                if (qrImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(qrImg, qrX, qy, qrW, qrH); }
+                if (qrImg) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(qrImg, qrX, qy, qrW, qrH); }
                 // The QR SVG already contains 3.png with transparent background and a cleared center gap.
                 if (!ID_LOGO_IMG) {
                     // Keep the QR fallback label, but never draw a dotted/dashed frame around the QR.
@@ -2682,9 +2789,20 @@
         }
 
         function triggerPngDownload(canvas, filename) {
-            const a = document.createElement('a');
-            a.download = filename; a.href = canvas.toDataURL('image/png');
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            const clickLink = (href, revoke) => {
+                const a = document.createElement('a');
+                a.download = filename; a.href = href;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                if (revoke) setTimeout(() => URL.revokeObjectURL(href), 5000);
+            };
+            if (canvas && typeof canvas.toBlob === 'function') {
+                canvas.toBlob(blob => {
+                    if (blob) clickLink(URL.createObjectURL(blob), true);
+                    else clickLink(canvas.toDataURL('image/png'), false);
+                }, 'image/png');
+                return;
+            }
+            clickLink(canvas.toDataURL('image/png'), false);
         }
 
         async function buildQrSvgForLayout(student, layout) {
@@ -3649,6 +3767,7 @@
                 fhLastNonSettingsPickerOpen = (active.id === 'view-attendance-root' && picker && !picker.classList.contains('hidden'));
             }
             _fhResetDataUsageUI();
+            if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
             showView('settings');
             if (typeof switchNavTabVisualOnly === 'function') switchNavTabVisualOnly('settings');
         }
@@ -5384,19 +5503,20 @@
     <script>
     (() => {
       const settingsCard = document.getElementById('settings-install-card');
-      const isStandalone = () =>
-        window.matchMedia('(display-mode: standalone)').matches ||
-        window.navigator.standalone === true;
+      const isInstalled = () =>
+        typeof window.__fhIsAppInstalled === 'function'
+          ? window.__fhIsAppInstalled()
+          : (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true);
       const isIOS = () =>
         /iphone|ipad|ipod/i.test(navigator.userAgent || '') && !window.MSStream;
 
       function updateInstallUI() {
-        if (!settingsCard) return;
-        if (isStandalone()) {
-          settingsCard.classList.add('hidden');
-        } else {
-          settingsCard.classList.remove('hidden');
+        const installed = isInstalled();
+        if (document.documentElement) {
+          document.documentElement.classList.toggle('fh-installed', installed);
         }
+        if (!settingsCard) return;
+        settingsCard.classList.toggle('hidden', installed);
       }
       window.__fhUpdateInstallUI = updateInstallUI;
 
@@ -5405,7 +5525,10 @@
         if (promptEvent) {
           try {
             promptEvent.prompt();
-            await promptEvent.userChoice;
+            const choice = await promptEvent.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+              try { localStorage.setItem(window.__fhInstalledKey || 'fh_pwa_installed_v1', '1'); } catch (e) {}
+            }
           } finally {
             window.__fhDeferredInstallPrompt = null;
             updateInstallUI();
