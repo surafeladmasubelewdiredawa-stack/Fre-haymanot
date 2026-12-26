@@ -646,7 +646,7 @@
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
     <div id="fh-auth-overlay" class="active" role="dialog" aria-modal="true" aria-label="Log In">
-      <form id="fh-auth-card" autocomplete="off" novalidate data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
+      <form id="fh-auth-card" action="javascript:void(0);" autocomplete="off" novalidate data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
         <div style="width:52px;height:52px;margin:0 auto 18px;border-radius:16px;display:grid;place-items:center;background:rgba(99,102,241,0.16);border:1px solid rgba(129,140,248,0.28);color:#a5b4fc;font-size:21px"><i class="fa-solid fa-shield-halved"></i></div>
         <div class="fh-pw-wrap">
           <input id="fh-auth-password" class="fh-pw-masked" type="text" name="fh_access_code" placeholder="Enter password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" required>
@@ -1588,13 +1588,19 @@
             const student = students.find(s => s.id === currentStudentId);
             if (!student) return;
             showConfirm('Delete Student', `Are you sure you want to delete ${student.firstName} ${student.lastName}? This cannot be undone.`, () => {
-                const deletedId = student.id;
+                const deletedId = String(student.id);
                 const classNum = getCleanClassNumber(student.className);
-                students = students.filter(s => s.id !== deletedId);
+                const groupNum = typeof attendanceGroupClassNumber === 'function' ? attendanceGroupClassNumber(student.attendanceGroup) : 0;
+                students = students.filter(s => String(s.id) !== deletedId);
+                if (typeof addPendingStudentIds === 'function') {
+                    addPendingStudentIds('fh_pending_fre_deletes_v1', [deletedId]);
+                    addPendingStudentIds('fh_pending_mirror_deletes_v1', [deletedId]);
+                }
                 if (fbReady && navigator.onLine) {
                     const delUpdates = {};
                     delUpdates['studentDetails/' + deletedId] = null;
                     if (classNum) delUpdates['studentIndexByClass/' + classNum + '/' + deletedId] = null;
+                    if (groupNum >= 9 && groupNum <= 11) delUpdates['studentIndexByClass/' + groupNum + '/' + deletedId] = null;
                     fb.update(fb.ref(fb.db), delUpdates).catch(() => {});
                 }
                 persistStudents();
@@ -1605,7 +1611,7 @@
                 delete marks[deletedId];
                 saveMarksData(marks, [deletedId]);
                 currentStudentId = null;
-                openClassStudents(classNum);
+                openClassStudents(classNum || groupNum || 1);
                 showToastApp('Student deleted successfully');
             });
         }
@@ -1620,13 +1626,19 @@
         function saveAttendanceData(data, onlyStudentIds = null) {
             localStorage.setItem('churchAttendance', JSON.stringify(data));
             if (typeof idbSet === 'function') idbSet('churchAttendance', data);
-            if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_attendance_sync');
+            if (!applyingRemote && typeof markCloudPending === 'function') {
+                markCloudPending('pending_attendance_sync');
+                if (typeof addPendingStudentIds === 'function') addPendingStudentIds('pending_attendance_ids', onlyStudentIds);
+            }
             if (typeof pushAttendanceToFirebase === 'function') pushAttendanceToFirebase(onlyStudentIds);
         }
         function saveMarksData(data, onlyStudentIds = null) {
             localStorage.setItem('churchMarks', JSON.stringify(data));
             if (typeof idbSet === 'function') idbSet('churchMarks', data);
-            if (!applyingRemote && typeof markCloudPending === 'function') markCloudPending('pending_marks_sync');
+            if (!applyingRemote && typeof markCloudPending === 'function') {
+                markCloudPending('pending_marks_sync');
+                if (typeof addPendingStudentIds === 'function') addPendingStudentIds('pending_marks_ids', onlyStudentIds);
+            }
             if (typeof pushMarksToFirebase === 'function') pushMarksToFirebase(onlyStudentIds);
         }
         // v21 stored both screens in churchAttendance. Preserve a backup, then
@@ -2148,7 +2160,17 @@
             if (picker) picker.classList.add('hidden');
         }
         const ATTENDANCE_GROUP_CLASS = { 'የወጣቶች': 9, 'ማእከላዊያን': 10, 'ታዳጊ': 11 };
-        function attendanceGroupClassNumber(group) { return Number(ATTENDANCE_GROUP_CLASS[String(group || '').trim()] || 0); }
+        function attendanceGroupClassNumber(group) {
+            const g = String(group || '').replace(/\s+/g, ' ').trim();
+            if (g === 'የወጣቶች' || g === 'ወጣቶች') return 9;
+            if (g === 'ማእከላዊያን' || g === 'ማእከላውያን' || g === 'ማእከላዋያን' || g === 'ማዕከላዊያን' || g === 'ማዕከላውያን' || g === 'ማዕከላዋያን') return 10;
+            if (g === 'ታዳጊ' || g === 'ታዳጊዎች') return 11;
+            return Number(ATTENDANCE_GROUP_CLASS[g] || 0);
+        }
+        function normalizeAttendanceGroupLabel(group) {
+            const n = attendanceGroupClassNumber(group);
+            return n === 9 ? 'የወጣቶች' : n === 10 ? 'ማእከላዊያን' : n === 11 ? 'ታዳጊ' : String(group || '').trim();
+        }
         function attendanceBucketForStudent(student) { return attendanceGroupClassNumber(student && student.attendanceGroup) || Number(getCleanClassNumber(student && student.className) || 0); }
         function attendanceBucketLabel(classNum) { const n = Number(classNum); return n === 9 ? 'የወጣቶች' : n === 10 ? 'ማእከላዊያን' : n === 11 ? 'ታዳጊ' : `Class ${n}`; }
         function chooseAttendanceGroup(group, e) {
@@ -2283,7 +2305,18 @@
                     return;
                 }
                 // Update only after duplicate validation has passed.
-                students[index] = { ...students[index], ...values };
+                const prevStudent = students[index];
+                const oldCls = getCleanClassNumber(prevStudent.className);
+                const newCls = getCleanClassNumber(values.className);
+                const oldGrp = attendanceGroupClassNumber(prevStudent.attendanceGroup);
+                const newGrp = attendanceGroupClassNumber(values.attendanceGroup);
+                students[index] = { ...prevStudent, ...values };
+                if (fbReady && navigator.onLine && (oldCls !== newCls || oldGrp !== newGrp)) {
+                    const moveDeletes = {};
+                    if (oldCls && oldCls !== newCls) moveDeletes['studentIndexByClass/' + oldCls + '/' + String(savedId)] = null;
+                    if (oldGrp >= 9 && oldGrp <= 11 && oldGrp !== newGrp) moveDeletes['studentIndexByClass/' + oldGrp + '/' + String(savedId)] = null;
+                    if (Object.keys(moveDeletes).length) fb.update(fb.ref(fb.db), moveDeletes).catch(() => {});
+                }
             } else {
                 // Recheck exact full-name pair immediately before insertion.
                 const norm = v => String(v || '').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
@@ -3156,8 +3189,7 @@
             const wanted = Number(getCleanClassNumber(n));
             if (!Number.isInteger(wanted) || wanted < 1) return [];
             if (wanted >= 9 && wanted <= 11) {
-                const groupName = Object.keys(ATTENDANCE_GROUP_CLASS).find(name => ATTENDANCE_GROUP_CLASS[name] === wanted);
-                return students.filter(s => String(s.attendanceGroup || '') === groupName);
+                return students.filter(s => attendanceGroupClassNumber(s && s.attendanceGroup) === wanted);
             }
             return students.filter(s => Number(getCleanClassNumber(s.className)) === wanted);
         }
@@ -3640,45 +3672,71 @@
             fhSyncBackHistory();
         }
 
-        let fbInitialized = false, authStateUnsubscribe = null, authWaitPromise = null, authWaitResolve = null, fhSigningInManually = false;
+        let fbInitialized = false, fbLoadPromise = null, authStateUnsubscribe = null, authWaitPromise = null, authWaitResolve = null, fhSigningInManually = false;
+
+        function fhWithTimeout(promise, ms, errCode = 'auth/network-request-failed') {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    const err = new Error('Request timed out. Please try again.');
+                    err.code = errCode;
+                    reject(err);
+                }, ms);
+                Promise.resolve(promise).then(
+                    (val) => { clearTimeout(timer); resolve(val); },
+                    (err) => { clearTimeout(timer); reject(err); }
+                );
+            });
+        }
 
         async function loadFirebase() {
             if (fbInitialized && fb) return true;
-            try {
-                const [fa, fdb, fAuth] = await Promise.all([
-                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"),
-                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js"),
-                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js")
-                ]);
-                let app;
+            if (fbLoadPromise) return fbLoadPromise;
+            fbLoadPromise = (async () => {
                 try {
-                    app = FH_APP_CFG.isFre
-                        ? fa.initializeApp(firebaseConfig)
-                        : fa.initializeApp(firebaseConfig, FH_APP_CFG.appName.replace(/\s+/g, ''));
-                } catch (dupErr) {
-                    app = fa.getApps()[0] || fa.initializeApp(firebaseConfig);
+                    const [fa, fdb, fAuth] = await fhWithTimeout(Promise.all([
+                        import("https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js"),
+                        import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js"),
+                        import("https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js")
+                    ]), 30000, 'firebase/load-timeout');
+                    let app;
+                    const namedApp = FH_APP_CFG.appName.replace(/\s+/g, '');
+                    try {
+                        app = FH_APP_CFG.isFre
+                            ? fa.initializeApp(firebaseConfig)
+                            : fa.initializeApp(firebaseConfig, namedApp);
+                    } catch (dupErr) {
+                        app = (fa.getApps().find(a => a && a.name === (FH_APP_CFG.isFre ? '[DEFAULT]' : namedApp)))
+                            || fa.getApps()[0]
+                            || fa.initializeApp(firebaseConfig);
+                    }
+                    const db = fdb.getDatabase(app);
+                    const auth = fAuth.getAuth(app);
+                    const root = FH_APP_CFG.fbRoot;
+                    fb = {
+                        ref: fdb.ref, push: fdb.push, onValue: fdb.onValue, remove: fdb.remove, get: fdb.get, set: fdb.set, update: fdb.update,
+                        query: fdb.query, orderByChild: fdb.orderByChild, equalTo: fdb.equalTo, db,
+                        auth, signInWithEmailAndPassword: fAuth.signInWithEmailAndPassword,
+                        signOut: fAuth.signOut, onAuthStateChanged: fAuth.onAuthStateChanged,
+                        historyRef: fdb.ref(db, root + 'history'),
+                        studentsRef: fdb.ref(db, root + 'students'),
+                        attRef: fdb.ref(db, root + 'attendance'),
+                        markRef: fdb.ref(db, root + 'marks')
+                    };
+                    fbInitialized = true;
+                    // Load optional Analytics in the background so it never delays login.
+                    import("https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js")
+                        .then(fan => { try { fan.getAnalytics(app); } catch (e) {} })
+                        .catch(() => {});
+                    return true;
+                } catch (err) {
+                    console.warn("Firebase load failed (may be offline):", err);
+                    fbReady = false;
+                    return false;
+                } finally {
+                    fbLoadPromise = null;
                 }
-                const db = fdb.getDatabase(app);
-                const auth = fAuth.getAuth(app);
-                try { const fan = await import("https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js"); fan.getAnalytics(app); } catch (e) {}
-                const root = FH_APP_CFG.fbRoot;
-                fb = {
-                    ref: fdb.ref, push: fdb.push, onValue: fdb.onValue, remove: fdb.remove, get: fdb.get, set: fdb.set, update: fdb.update,
-                    query: fdb.query, orderByChild: fdb.orderByChild, equalTo: fdb.equalTo, db,
-                    auth, signInWithEmailAndPassword: fAuth.signInWithEmailAndPassword,
-                    signOut: fAuth.signOut, onAuthStateChanged: fAuth.onAuthStateChanged,
-                    historyRef: fdb.ref(db, root + 'history'),
-                    studentsRef: fdb.ref(db, root + 'students'),
-                    attRef: fdb.ref(db, root + 'attendance'),
-                    markRef: fdb.ref(db, root + 'marks')
-                };
-                fbInitialized = true;
-                return true;
-            } catch (err) {
-                console.warn("Firebase load failed (may be offline):", err);
-                fbReady = false;
-                return false;
-            }
+            })();
+            return fbLoadPromise;
         }
 
         function fbRef(path) {
@@ -3687,6 +3745,74 @@
             const root = FH_APP_CFG.fbRoot;
             const full = (!root || clean.startsWith(root)) ? clean : (root + clean);
             return fb.ref(fb.db, full);
+        }
+
+        async function fhVerifyPasswordViaRest(password) {
+            const url = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(firebaseConfig.apiKey);
+            const controller = (typeof AbortController === 'function') ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: FH_APP_CFG.loginEmail,
+                        password: String(password),
+                        returnSecureToken: true
+                    }),
+                    signal: controller ? controller.signal : undefined
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data && data.localId) {
+                    return { ok: true, uid: data.localId };
+                }
+                const errMsg = String(data?.error?.message || '').toUpperCase();
+                if (
+                    errMsg.includes('INVALID_LOGIN_CREDENTIALS') ||
+                    errMsg.includes('INVALID_PASSWORD') ||
+                    errMsg.includes('EMAIL_NOT_FOUND')
+                ) {
+                    return { ok: false, code: 'auth/invalid-credential', message: 'Incorrect password.' };
+                }
+                if (errMsg.includes('TOO_MANY_ATTEMPTS')) {
+                    return { ok: false, code: 'auth/too-many-requests', message: 'Too many attempts. Please wait and try again.' };
+                }
+                return { ok: false, code: errMsg || ('http-' + res.status), message: errMsg || 'Sign in failed.' };
+            } catch (e) {
+                return { ok: false, code: 'auth/network-request-failed', message: e?.message || 'Network error' };
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        function fhCompleteBackgroundSdkAuth(password) {
+            (async () => {
+                try {
+                    if (!fbInitialized) await loadFirebase();
+                    if (!fbInitialized || !fb || fhLoggedOutExplicitly) return;
+                    const u = fb.auth && fb.auth.currentUser;
+                    if (u && u.uid === FH_APP_CFG.allowedUid) {
+                        fbReady = true;
+                        if (FH_APP_CFG.isFre && typeof authenticateRosterMirrors === 'function' && navigator.onLine) {
+                            authenticateRosterMirrors(password).catch(() => {});
+                        }
+                        if (typeof syncAfterOnlineAuth === 'function') syncAfterOnlineAuth().catch(() => {});
+                        return;
+                    }
+                    fhSigningInManually = true;
+                    const cred = await fb.signInWithEmailAndPassword(fb.auth, FH_APP_CFG.loginEmail, password);
+                    if (cred && cred.user && cred.user.uid === FH_APP_CFG.allowedUid && !fhLoggedOutExplicitly) {
+                        fbReady = true;
+                        if (FH_APP_CFG.isFre && typeof authenticateRosterMirrors === 'function' && navigator.onLine) {
+                            authenticateRosterMirrors(password).catch(() => {});
+                        }
+                        if (typeof syncAfterOnlineAuth === 'function') syncAfterOnlineAuth().catch(() => {});
+                    }
+                } catch (e) {
+                } finally {
+                    fhSigningInManually = false;
+                }
+            })();
         }
 
         function bindAuthForm() {
@@ -3704,13 +3830,14 @@
                 if (submitBtn) submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-base" aria-label="Loading"></i>';
                 if (error) error.textContent = '';
 
-                const finishLoginSuccess = async (onlineAuthenticated) => {
+                const finishLoginSuccess = (onlineAuthenticated) => {
                     fhLoggedOutExplicitly = false;
                     fhSessionPassword = password;
                     fhSetSessionActive(true);
-                    await fhSaveOfflinePasswordHash(password);
                     if (onlineAuthenticated) fbReady = true;
                     hideFirebaseLogin();
+                    // Save offline password hash in the background so IndexedDB never stalls login.
+                    fhSaveOfflinePasswordHash(password).catch(() => {});
                     if (FH_APP_CFG.isFre && typeof authenticateRosterMirrors === 'function' && navigator.onLine) {
                         authenticateRosterMirrors(password).catch(() => {});
                     }
@@ -3721,18 +3848,23 @@
                 };
 
                 try {
+                    let lastNetworkErrCode = '';
                     if (navigator.onLine) {
-                        if (!fbInitialized) await loadFirebase();
+                        // Fast path: if Firebase SDK is already loaded, sign in directly.
                         if (fbInitialized && fb) {
                             fhSigningInManually = true;
                             try {
-                                const credential = await fb.signInWithEmailAndPassword(fb.auth, FH_APP_CFG.loginEmail, password);
+                                const credential = await fhWithTimeout(
+                                    fb.signInWithEmailAndPassword(fb.auth, FH_APP_CFG.loginEmail, password),
+                                    10000,
+                                    'auth/network-request-failed'
+                                );
                                 if (credential.user.uid !== FH_APP_CFG.allowedUid) {
                                     await fb.signOut(fb.auth);
                                     showFirebaseLogin('This account UID is not authorized.');
                                     return;
                                 }
-                                await finishLoginSuccess(true);
+                                finishLoginSuccess(true);
                                 return;
                             } catch (err) {
                                 const code = err?.code || '';
@@ -3743,18 +3875,39 @@
                                     showFirebaseLogin(msg);
                                     return;
                                 }
+                                lastNetworkErrCode = code;
                             } finally {
                                 fhSigningInManually = false;
                             }
                         }
+
+                        // Fast REST verification fallback (bypasses slow ESM CDN downloads and IndexedDB auth locks).
+                        const restRes = await fhVerifyPasswordViaRest(password);
+                        if (restRes.ok) {
+                            if (restRes.uid !== FH_APP_CFG.allowedUid) {
+                                showFirebaseLogin('This account UID is not authorized.');
+                                return;
+                            }
+                            finishLoginSuccess(false);
+                            fhCompleteBackgroundSdkAuth(password);
+                            return;
+                        }
+                        if (restRes.code !== 'auth/network-request-failed') {
+                            showFirebaseLogin(restRes.message || 'Sign in failed.');
+                            return;
+                        }
+                        lastNetworkErrCode = restRes.code;
                     }
 
                     // Offline login verification using hash saved after first online login
                     const res = await fhVerifyOfflinePassword(password);
                     if (res.ok) {
-                        await finishLoginSuccess(false);
+                        finishLoginSuccess(false);
+                        if (navigator.onLine) fhCompleteBackgroundSdkAuth(password);
                     } else if (res.reason === 'no_record') {
-                        showFirebaseLogin('Internet connection is required the first time you sign in.');
+                        showFirebaseLogin(navigator.onLine
+                            ? ('Unable to reach sign-in server' + (lastNetworkErrCode ? ' (' + lastNetworkErrCode + ')' : '') + '. Please try again.')
+                            : 'Internet connection is required the first time you sign in.');
                     } else {
                         showFirebaseLogin('Incorrect password.');
                     }
@@ -3945,7 +4098,10 @@
             const btnLabels = { file: 'Clear File', password: 'Clear Password', all: 'Clear All' };
             if (confirmText) confirmText.textContent = msgs[action] || msgs.file;
             if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = btnLabels[action] || 'Clear'; }
-            if (confirmBar) confirmBar.classList.remove('hidden');
+            if (confirmBar) {
+                confirmBar.classList.remove('hidden');
+                try { confirmBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+            }
             if (typeof fhSyncBackHistory === 'function') fhSyncBackHistory();
         }
         window.promptDataUsageAction = promptDataUsageAction;
@@ -3972,27 +4128,51 @@
         }
         window.executeDataUsageAction = executeDataUsageAction;
 
+        function fhSoftTimeout(promise, ms = 1500) {
+            return new Promise((resolve) => {
+                let done = false;
+                const finish = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+                const timer = setTimeout(() => finish(undefined), ms);
+                Promise.resolve(promise).then(finish, () => finish(undefined));
+            });
+        }
+
+        function fhClearFreAuthKeys() {
+            const appTag = FH_APP_CFG.appName.replace(/\s+/g, '');
+            const apiKey = (typeof firebaseConfig !== 'undefined' && firebaseConfig.apiKey) ? String(firebaseConfig.apiKey) : '';
+            try { window.localStorage.removeItem(FH_OFFLINE_AUTH_KEY); } catch (e) {}
+            try { window.localStorage.removeItem(FH_SESSION_ACTIVE_KEY); } catch (e) {}
+            try {
+                const allKeys = [];
+                for (let i = 0; i < window.localStorage.length; i++) {
+                    const k = window.localStorage.key(i);
+                    if (k) allKeys.push(k);
+                }
+                allKeys.forEach(k => {
+                    if (
+                        (k.startsWith('firebase:authUser') || k.startsWith('firebase:redirectUser') || k.startsWith('firebase:persistence')) &&
+                        ((apiKey && k.includes(apiKey)) || k.includes('[DEFAULT]') || (appTag && k.includes(appTag)))
+                    ) {
+                        try { window.localStorage.removeItem(k); } catch (e) {}
+                    }
+                });
+            } catch (e) {}
+        }
+
         async function clearSavedPasswordData() {
             const btn = document.getElementById('settings-clear-confirm-btn');
             if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
             try {
-                fhSessionPassword = '';
-                fhSetSessionActive(false);
-                try { window.localStorage.removeItem(FH_OFFLINE_AUTH_KEY); } catch (e) {}
-                try { window.localStorage.removeItem(FH_SESSION_ACTIVE_KEY); } catch (e) {}
-                try {
-                    const allKeys = [];
-                    for (let i = 0; i < window.localStorage.length; i++) {
-                        const k = window.localStorage.key(i);
-                        if (k) allKeys.push(k);
-                    }
-                    allKeys.forEach(k => {
-                        if (k.startsWith('firebase:authUser') || k.startsWith('firebase:redirectUser') || k.startsWith('firebase:persistence')) {
-                            try { window.localStorage.removeItem(k); } catch (e) {}
-                        }
-                    });
-                } catch (e) {}
-                try {
+                fhLoggedOutExplicitly = true;
+                fhSessionActiveMemory = false;
+                fhSessionPassword = null;
+                fbReady = false;
+                authWaitPromise = null;
+                authWaitResolve = null;
+                fhClearFreAuthKeys();
+                try { unsubscribeAllCloudListeners(); } catch (e) {}
+                try { if (typeof closeCam === 'function') closeCam(); } catch (e) {}
+                await fhSoftTimeout((async () => {
                     const db = await idbOpen();
                     await new Promise((res) => {
                         const tx = db.transaction(IDB_STORE, 'readwrite');
@@ -4003,19 +4183,20 @@
                         tx.onerror = res;
                         tx.onabort = res;
                     });
-                } catch (e) {}
-                if (typeof fbInitialized !== 'undefined' && fbInitialized && fb && fb.auth) {
-                    try { await fb.signOut(fb.auth); } catch (e) {}
-                }
-                fbReady = false;
-                try { unsubscribeAllCloudListeners(); } catch (e) {}
-                try { if (typeof closeCam === 'function') closeCam(); } catch (e) {}
+                })(), 1500);
+                // Re-ensure localStorage keys stay cleared after any pending async write.
+                fhClearFreAuthKeys();
+                try { window.localStorage.setItem(FH_SESSION_ACTIVE_KEY, '0'); } catch (e) {}
                 _fhResetDataUsageUI();
                 try { closeSettingsPage(true); } catch (e) {}
                 showFirebaseLogin('');
                 showToastApp('Saved password cleared');
+                if (typeof fbInitialized !== 'undefined' && fbInitialized && fb && fb.auth) {
+                    fhSoftTimeout(fb.signOut(fb.auth), 2000).catch(() => {});
+                }
             } catch (e) {
                 console.warn('Clear password error:', e);
+                showFirebaseLogin('');
                 showToastApp('Error clearing password');
             } finally {
                 if (btn) { btn.disabled = false; btn.textContent = 'Clear'; }
@@ -4027,20 +4208,42 @@
             const btn = document.getElementById('settings-clear-confirm-btn');
             if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
             try {
-                fhSessionPassword = '';
-                fhSetSessionActive(false);
+                fhLoggedOutExplicitly = true;
+                fhSessionActiveMemory = false;
+                fhSessionPassword = null;
+                fbReady = false;
+                authWaitPromise = null;
+                authWaitResolve = null;
                 try { unsubscribeAllCloudListeners(); } catch (e) {}
                 if (typeof fhRosterMirrorTimer !== 'undefined' && fhRosterMirrorTimer) {
                     clearTimeout(fhRosterMirrorTimer);
                     fhRosterMirrorTimer = null;
                 }
+                // Sweep ONLY Fre's own localStorage keys (keeps Mezmur, Education, and PWA install state safe).
+                fhClearFreAuthKeys();
                 try {
-                    if (window.caches && caches.keys) {
-                        const keys = await caches.keys();
-                        await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+                    const allKeys = [];
+                    for (let i = 0; i < window.localStorage.length; i++) {
+                        const k = window.localStorage.key(i);
+                        if (k) allKeys.push(k);
                     }
+                    allKeys.forEach(k => {
+                        if (
+                            k.startsWith('fh_mezmur_') ||
+                            k.startsWith('fh_education_') ||
+                            k.startsWith('fh_pwa_installed_v1:') ||
+                            k.startsWith('firebase:authUser') ||
+                            k.startsWith('firebase:redirectUser') ||
+                            k.startsWith('firebase:persistence') ||
+                            (k.startsWith('fh_offline_auth_v1_') && k !== FH_OFFLINE_AUTH_KEY) ||
+                            (k.startsWith('fh_session_active_v1_') && k !== FH_SESSION_ACTIVE_KEY) ||
+                            (k.startsWith('fh_lazy_sync_mode_') && k !== FH_LAZY_KEY)
+                        ) {
+                            return;
+                        }
+                        try { window.localStorage.removeItem(k); } catch (e) {}
+                    });
                 } catch (e) {}
-                try { window.localStorage.clear(); } catch (e) {}
                 try {
                     const sKeys = [];
                     for (let i = 0; i < window.sessionStorage.length; i++) {
@@ -4049,7 +4252,13 @@
                     }
                     sKeys.forEach(k => { try { window.sessionStorage.removeItem(k); } catch (e) {} });
                 } catch (e) {}
-                try {
+                await fhSoftTimeout((async () => {
+                    if (window.caches && caches.keys) {
+                        const keys = await caches.keys();
+                        await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+                    }
+                })(), 1500);
+                await fhSoftTimeout((async () => {
                     const db = await idbOpen();
                     await new Promise((res) => {
                         const tx = db.transaction(IDB_STORE, 'readwrite');
@@ -4059,22 +4268,7 @@
                         tx.onabort = res;
                     });
                     await idbSet('__fh_lazy_sync_mode__', '1');
-                } catch (e) {}
-                try {
-                    if (window.indexedDB && typeof window.indexedDB.databases === 'function') {
-                        const dbs = await window.indexedDB.databases();
-                        for (const info of (dbs || [])) {
-                            const name = info && info.name ? String(info.name) : '';
-                            if (!name || name === IDB_NAME) continue;
-                            if (name.endsWith('AttendanceBackup') || name === 'freHaymanotBackup') continue;
-                            try { window.indexedDB.deleteDatabase(name); } catch (de) {}
-                        }
-                    }
-                } catch (e) {}
-                if (typeof fbInitialized !== 'undefined' && fbInitialized && fb && fb.auth) {
-                    try { await fb.signOut(fb.auth); } catch (e) {}
-                }
-                fbReady = false;
+                })(), 1500);
                 if (typeof scanSessions === 'object' && scanSessions) {
                     Object.values(scanSessions).forEach(s => { if (s && s.timer) clearInterval(s.timer); });
                 }
@@ -4096,6 +4290,7 @@
                 fhLoadedMarkClasses = new Set();
                 fhLoadedHistoryClasses = new Set();
                 fhLazyModeMemory = true;
+                try { window.localStorage.setItem(FH_SESSION_ACTIVE_KEY, '0'); } catch (e) {}
                 try { localStorage.setItem(FH_LAZY_KEY, '1'); } catch (e) {}
                 ['class-students-container', 'student-id-card', 'attendance-table-body', 'history-list-container', 'history-table-container', 'updated-records-list', 'updated-records-detail'].forEach(domId => {
                     const el = document.getElementById(domId);
@@ -4106,8 +4301,12 @@
                 try { refreshVisibleViews(); } catch (e) {}
                 showFirebaseLogin('');
                 showToastApp('All local data & password cleared');
+                if (typeof fbInitialized !== 'undefined' && fbInitialized && fb && fb.auth) {
+                    fhSoftTimeout(fb.signOut(fb.auth), 2000).catch(() => {});
+                }
             } catch (e) {
                 console.warn('Clear all error:', e);
+                showFirebaseLogin('');
                 showToastApp('Error clearing data');
             } finally {
                 if (btn) { btn.disabled = false; btn.textContent = 'Clear'; }
@@ -4778,17 +4977,20 @@
             if (typeof migrateLocalHistoryToCloud === 'function') migrateLocalHistoryToCloud();
             if (typeof syncPendingHistoryToFirebase === 'function') await syncPendingHistoryToFirebase();
             if (typeof syncPendingHistoryDeletions === 'function') await syncPendingHistoryDeletions();
+            // Always flush queued offline updates and deletes even in lazy mode.
+            const hasFreDeletes = typeof getPendingStudentIds === 'function' && getPendingStudentIds('fh_pending_fre_deletes_v1').length > 0;
+            const hasMirrorDeletes = typeof getPendingStudentIds === 'function' && getPendingStudentIds('fh_pending_mirror_deletes_v1').length > 0;
+            if (localStorage.getItem('pending_students_sync') === '1' && ((Array.isArray(students) && students.length > 0) || hasFreDeletes)) await pushStudentsToFirebase();
+            if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
+            if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
+            if (FH_APP_CFG.isFre && typeof queueRosterMirrorSync === 'function' && (!isLazyMode() || localStorage.getItem(FH_PENDING_MIRROR_KEY) === '1' || hasMirrorDeletes)) {
+                queueRosterMirrorSync();
+            }
             if (!isLazyMode()) {
-                if (localStorage.getItem('pending_students_sync') === '1' && Array.isArray(students) && students.length > 0) await pushStudentsToFirebase();
-                if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
-                if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
                 if (typeof loadHistoryFromFirebase === 'function') loadHistoryFromFirebase();
                 if (typeof subscribeCloudData === 'function') subscribeCloudData();
                 if (FH_APP_CFG.isFre && Array.isArray(students) && students.length && localStorage.getItem('fh_student_index_seeded_v2') !== '1') {
                     fhSeedFreStudentIndexAndDetails(students).catch(() => {});
-                }
-                if (FH_APP_CFG.isFre && typeof queueRosterMirrorSync === 'function') {
-                    queueRosterMirrorSync();
                 }
             }
         }
@@ -4919,9 +5121,15 @@
                     localStorage.setItem('churchAttHistory', JSON.stringify(h));
                     restored = true;
                 }
-                for (const pendingKey of ['pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync']) {
+                for (const pendingKey of ['pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync', 'fh_pending_roster_mirror_v1']) {
                     const pendingValue = await idbGet(pendingKey);
                     if (pendingValue === '1' && localStorage.getItem(pendingKey) !== '1') localStorage.setItem(pendingKey, '1');
+                }
+                for (const idQueueKey of ['pending_attendance_ids', 'pending_marks_ids', 'fh_pending_fre_deletes_v1', 'fh_pending_mirror_deletes_v1']) {
+                    const queuedIds = await idbGet(idQueueKey);
+                    if (Array.isArray(queuedIds) && queuedIds.length && !localStorage.getItem(idQueueKey)) {
+                        localStorage.setItem(idQueueKey, JSON.stringify(queuedIds));
+                    }
                 }
                 if (restored) {
                     refreshVisibleViews();
@@ -4943,17 +5151,49 @@
             localStorage.removeItem(key);
             if (typeof idbSet === 'function') idbSet(key, null);
         }
+        function getPendingStudentIds(queueKey) {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(queueKey) || '[]');
+                return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+            } catch (e) { return []; }
+        }
+        function addPendingStudentIds(queueKey, ids) {
+            if (!Array.isArray(ids) || !ids.length) return;
+            const merged = new Set(getPendingStudentIds(queueKey));
+            ids.forEach(id => { if (id !== undefined && id !== null && String(id)) merged.add(String(id)); });
+            const arr = Array.from(merged);
+            try { localStorage.setItem(queueKey, JSON.stringify(arr)); } catch (e) {}
+            if (typeof idbSet === 'function') idbSet(queueKey, arr);
+        }
+        function removePendingStudentIds(queueKey, syncedIds) {
+            const done = new Set((Array.isArray(syncedIds) ? syncedIds : []).map(String));
+            const remaining = getPendingStudentIds(queueKey).filter(id => !done.has(id));
+            if (remaining.length) {
+                try { localStorage.setItem(queueKey, JSON.stringify(remaining)); } catch (e) {}
+                if (typeof idbSet === 'function') idbSet(queueKey, remaining);
+            } else {
+                try { localStorage.removeItem(queueKey); } catch (e) {}
+                if (typeof idbSet === 'function') idbSet(queueKey, null);
+            }
+            return remaining.length;
+        }
 
         // Roster-only mirrors: send essential student identity fields to the
         // Mezmur and Education attendance apps. Attendance, marks and history
         // are NEVER copied from this app to either project.
         const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex', 'attendanceGroup', 'startMark'];
+        const FH_PENDING_MIRROR_KEY = 'fh_pending_roster_mirror_v1';
         function getClass1to8Roster() {
             return (Array.isArray(students) ? students : [])
                 .filter(s => s && s.id && !SAMPLE_STUDENT_IDS.includes(String(s.id)))
-                .map(s => Object.fromEntries(FH_ROSTER_FIELDS
-                    .filter(key => s[key] !== undefined && s[key] !== null)
-                    .map(key => [key, s[key]])));
+                .map(s => {
+                    const out = {};
+                    FH_ROSTER_FIELDS.forEach(key => {
+                        if (s[key] === undefined || s[key] === null) return;
+                        out[key] = key === 'attendanceGroup' ? normalizeAttendanceGroupLabel(s[key]) : s[key];
+                    });
+                    return out;
+                });
         }
 
         const FH_EDUCATION_CONFIG = {
@@ -4976,12 +5216,24 @@
             appId: "1:221261482893:web:68b4424089ac07df524bc4",
             measurementId: "G-C8GM2XFWEX"
         };
+        // Use the exact same named Firebase apps as Education.html and Mezmur.html
+        // so persisted auth sessions on the same origin are automatically reused.
         const fhRosterMirrors = [
-            { name: 'FreHaymanotEducationRosterMirror', config: FH_EDUCATION_CONFIG, path: 'freHaymanotEducation/students' },
-            { name: 'FreHaymanotMezmurRosterMirror', config: FH_MEZMUR_CONFIG, path: 'freeHaymanotMezmur/students' }
+            { name: 'FreHaymanotEducation', config: FH_EDUCATION_CONFIG, path: 'freHaymanotEducation/students' },
+            { name: 'FreHaymanotMezmur', config: FH_MEZMUR_CONFIG, path: 'freeHaymanotMezmur/students' }
         ];
         const fhRosterMirrorDbs = new Map();
+        const fhRosterMirrorAuthPromises = new Map();
         let fhRosterMirrorTimer = null;
+
+        function fhMirrorSoftWait(promise, ms = 2500) {
+            return new Promise((resolve) => {
+                let done = false;
+                const finish = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
+                const t = setTimeout(() => finish(undefined), ms);
+                Promise.resolve(promise).then(finish, () => finish(undefined));
+            });
+        }
 
         async function initRosterMirror(target) {
             if (fhRosterMirrorDbs.has(target.name)) return fhRosterMirrorDbs.get(target.name);
@@ -4991,7 +5243,8 @@
                     import("https://www.gstatic.com/firebasejs/13.2.0/firebase-database.js"),
                     import("https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js")
                 ]);
-                const app = fa.initializeApp(target.config, target.name);
+                const existing = (typeof fa.getApps === 'function' ? fa.getApps() : []).find(a => a && a.name === target.name);
+                const app = existing || fa.initializeApp(target.config, target.name);
                 const db = fdb.getDatabase(app);
                 const auth = fAuth.getAuth(app);
                 const api = { ref: fdb.ref, set: fdb.set, get: fdb.get, db, auth, signInWithEmailAndPassword: fAuth.signInWithEmailAndPassword };
@@ -5002,33 +5255,57 @@
                 return null;
             }
         }
+        async function ensureMirrorSignedIn(target, api, password) {
+            if (!api || !api.auth) return false;
+            if (typeof api.auth.authStateReady === 'function') {
+                await fhMirrorSoftWait(api.auth.authStateReady(), 2500);
+            }
+            if (api.auth.currentUser) return true;
+            const pw = password || fhSessionPassword;
+            if (!pw) return false;
+            if (fhRosterMirrorAuthPromises.has(target.name)) {
+                return fhRosterMirrorAuthPromises.get(target.name);
+            }
+            const p = (async () => {
+                try {
+                    const cred = await api.signInWithEmailAndPassword(api.auth, FH_APP_CFG.loginEmail, pw);
+                    return !!(cred && cred.user);
+                } catch (e) {
+                    console.warn(target.name + ': auth failed:', e?.code || e?.message || e);
+                    return false;
+                } finally {
+                    fhRosterMirrorAuthPromises.delete(target.name);
+                }
+            })();
+            fhRosterMirrorAuthPromises.set(target.name, p);
+            return p;
+        }
         async function authenticateRosterMirrors(password) {
             if (!password || !navigator.onLine) return;
-            await Promise.all(fhRosterMirrors.map(async target => {
-                const api = await initRosterMirror(target);
-                if (!api || !api.auth) return;
-                try {
-                    if (!api.auth.currentUser) {
-                        await api.signInWithEmailAndPassword(api.auth, FH_APP_CFG.loginEmail, password);
-                    }
-                } catch (e) { /* ignore if mirror project password differs */ }
-            }));
-        }
-
-        async function pushRosterToAttendanceApps() {
-            if (!navigator.onLine || !fbReady) return;
-            const localRoster = getClass1to8Roster();
-            if (!localRoster.length) return;
+            let anySignedIn = false;
             await Promise.all(fhRosterMirrors.map(async target => {
                 const api = await initRosterMirror(target);
                 if (!api) return;
-                if (api.auth && typeof api.auth.authStateReady === 'function') {
-                    try { await api.auth.authStateReady(); } catch (e) {}
-                }
-                if (api.auth && !api.auth.currentUser && fhSessionPassword) {
-                    try { await api.signInWithEmailAndPassword(api.auth, FH_APP_CFG.loginEmail, fhSessionPassword); } catch (e) {}
-                }
-                if (api.auth && !api.auth.currentUser) return;
+                const ok = await ensureMirrorSignedIn(target, api, password);
+                if (ok) anySignedIn = true;
+            }));
+            if (anySignedIn) queueRosterMirrorSync();
+        }
+
+        async function pushRosterToAttendanceApps() {
+            const localRoster = getClass1to8Roster();
+            const pendingDeletes = getPendingStudentIds('fh_pending_mirror_deletes_v1');
+            if (!localRoster.length && !pendingDeletes.length) return;
+            if (!navigator.onLine || !fbReady) {
+                try { localStorage.setItem(FH_PENDING_MIRROR_KEY, '1'); } catch (e) {}
+                return;
+            }
+            let allSynced = true;
+            await Promise.all(fhRosterMirrors.map(async target => {
+                const api = await initRosterMirror(target);
+                if (!api) { allSynced = false; return; }
+                const authed = await ensureMirrorSignedIn(target, api, fhSessionPassword);
+                if (!authed) { allSynced = false; return; }
                 try {
                     let payload = localRoster;
                     if (isLazyMode()) {
@@ -5038,19 +5315,36 @@
                             : [];
                         const byId = new Map(existingList.filter(Boolean).map(x => [String(x.id), x]));
                         localRoster.forEach(r => byId.set(String(r.id), r));
+                        pendingDeletes.forEach(delId => byId.delete(String(delId)));
                         payload = Array.from(byId.values());
                     }
-                    await api.set(api.ref(api.db, target.path), payload);
+                    await api.set(api.ref(api.db, target.path), payload.length ? payload : null);
                 } catch (e) {
+                    allSynced = false;
                     console.warn(target.name + ': roster sync skipped:', e?.message || e);
                 }
             }));
+            try {
+                if (allSynced) {
+                    localStorage.removeItem(FH_PENDING_MIRROR_KEY);
+                    removePendingStudentIds('fh_pending_mirror_deletes_v1', pendingDeletes);
+                } else {
+                    localStorage.setItem(FH_PENDING_MIRROR_KEY, '1');
+                }
+            } catch (e) {}
         }
         function queueRosterMirrorSync() {
             clearTimeout(fhRosterMirrorTimer);
-            fhRosterMirrorTimer = setTimeout(pushRosterToAttendanceApps, 800);
+            fhRosterMirrorTimer = setTimeout(pushRosterToAttendanceApps, 600);
         }
         window.addEventListener('online', queueRosterMirrorSync);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && navigator.onLine && fbReady) {
+                try {
+                    if (localStorage.getItem(FH_PENDING_MIRROR_KEY) === '1') queueRosterMirrorSync();
+                } catch (e) {}
+            }
+        });
         setTimeout(queueRosterMirrorSync, 2500);
 
         function persistStudents() {
@@ -5074,8 +5368,9 @@
             try {
                 if (isLazyMode()) {
                     const targets = onlyStudent ? [onlyStudent] : students.filter(s => s && !s._summaryOnly);
+                    const pendingDeletes = getPendingStudentIds('fh_pending_fre_deletes_v1');
                     await fhSeedFreStudentIndexAndDetails(targets);
-                    if (targets.length) {
+                    if (targets.length || pendingDeletes.length) {
                         const cloudSnap = await fb.get(fb.studentsRef);
                         const cloudArr = cloudSnap && cloudSnap.exists()
                             ? (Array.isArray(cloudSnap.val()) ? cloudSnap.val() : Object.values(cloudSnap.val() || {}))
@@ -5085,15 +5380,36 @@
                             const clean = Object.assign({}, t); delete clean._summaryOnly;
                             byId.set(String(clean.id), clean);
                         });
-                        await fb.set(fb.studentsRef, Array.from(byId.values()));
+                        if (pendingDeletes.length) {
+                            const delUpdates = {};
+                            pendingDeletes.forEach(delId => {
+                                const prev = byId.get(String(delId));
+                                byId.delete(String(delId));
+                                delUpdates['studentDetails/' + delId] = null;
+                                if (prev) {
+                                    const cls = getCleanClassNumber(prev.className);
+                                    const grp = attendanceGroupClassNumber(prev.attendanceGroup);
+                                    if (cls) delUpdates['studentIndexByClass/' + cls + '/' + delId] = null;
+                                    if (grp >= 9 && grp <= 11) delUpdates['studentIndexByClass/' + grp + '/' + delId] = null;
+                                } else {
+                                    for (let b = 1; b <= 11; b++) delUpdates['studentIndexByClass/' + b + '/' + delId] = null;
+                                }
+                            });
+                            if (Object.keys(delUpdates).length) await fb.update(fb.ref(fb.db), delUpdates);
+                        }
+                        const finalList = Array.from(byId.values());
+                        await fb.set(fb.studentsRef, finalList.length ? finalList : null);
+                        if (pendingDeletes.length) removePendingStudentIds('fh_pending_fre_deletes_v1', pendingDeletes);
                     }
                     clearCloudPending('pending_students_sync');
                     setSyncBadge('on');
                     return;
                 }
+                const pendingDeletes = getPendingStudentIds('fh_pending_fre_deletes_v1');
                 const snapshot = JSON.stringify(students);
-                await fb.set(fb.studentsRef, JSON.parse(snapshot));
+                await fb.set(fb.studentsRef, students.length ? JSON.parse(snapshot) : null);
                 fhSeedFreStudentIndexAndDetails(students).catch(() => {});
+                if (pendingDeletes.length) removePendingStudentIds('fh_pending_fre_deletes_v1', pendingDeletes);
                 if (JSON.stringify(students) === snapshot) clearCloudPending('pending_students_sync');
                 setSyncBadge('on');
             } catch (e) {
@@ -5107,16 +5423,23 @@
             const data = getAttendanceData();
             setSyncBadge('syncing');
             try {
-                if (isLazyMode() || (Array.isArray(onlyStudentIds) && onlyStudentIds.length)) {
-                    const ids = Array.isArray(onlyStudentIds) && onlyStudentIds.length ? onlyStudentIds : Object.keys(data);
+                const queuedIds = getPendingStudentIds('pending_attendance_ids');
+                const explicitIds = Array.isArray(onlyStudentIds) && onlyStudentIds.length ? onlyStudentIds.map(String) : null;
+                if (isLazyMode() || explicitIds || queuedIds.length) {
+                    const ids = Array.from(new Set([...(explicitIds || []), ...queuedIds]));
+                    const targetIds = ids.length ? ids : Object.keys(data);
                     const updates = {};
-                    ids.forEach(sid => { updates[String(sid)] = data[sid] ?? null; });
+                    targetIds.forEach(sid => { updates[String(sid)] = data[sid] ?? null; });
                     if (Object.keys(updates).length) await fb.update(fb.attRef, updates);
-                    clearCloudPending('pending_attendance_sync');
+                    const left = removePendingStudentIds('pending_attendance_ids', targetIds);
+                    if (left === 0) clearCloudPending('pending_attendance_sync');
                 } else {
                     const snapshot = JSON.stringify(data);
                     await fb.set(fb.attRef, JSON.parse(snapshot));
-                    if (JSON.stringify(getAttendanceData()) === snapshot) clearCloudPending('pending_attendance_sync');
+                    if (JSON.stringify(getAttendanceData()) === snapshot) {
+                        clearCloudPending('pending_attendance_sync');
+                        removePendingStudentIds('pending_attendance_ids', Object.keys(data));
+                    }
                 }
                 setSyncBadge('on');
             } catch (e) {
@@ -5130,16 +5453,23 @@
             const data = getMarksData();
             setSyncBadge('syncing');
             try {
-                if (isLazyMode() || (Array.isArray(onlyStudentIds) && onlyStudentIds.length)) {
-                    const ids = Array.isArray(onlyStudentIds) && onlyStudentIds.length ? onlyStudentIds : Object.keys(data);
+                const queuedIds = getPendingStudentIds('pending_marks_ids');
+                const explicitIds = Array.isArray(onlyStudentIds) && onlyStudentIds.length ? onlyStudentIds.map(String) : null;
+                if (isLazyMode() || explicitIds || queuedIds.length) {
+                    const ids = Array.from(new Set([...(explicitIds || []), ...queuedIds]));
+                    const targetIds = ids.length ? ids : Object.keys(data);
                     const updates = {};
-                    ids.forEach(sid => { updates[String(sid)] = data[sid] ?? null; });
+                    targetIds.forEach(sid => { updates[String(sid)] = data[sid] ?? null; });
                     if (Object.keys(updates).length) await fb.update(fb.markRef, updates);
-                    clearCloudPending('pending_marks_sync');
+                    const left = removePendingStudentIds('pending_marks_ids', targetIds);
+                    if (left === 0) clearCloudPending('pending_marks_sync');
                 } else {
                     const snapshot = JSON.stringify(data);
                     await fb.set(fb.markRef, JSON.parse(snapshot));
-                    if (JSON.stringify(getMarksData()) === snapshot) clearCloudPending('pending_marks_sync');
+                    if (JSON.stringify(getMarksData()) === snapshot) {
+                        clearCloudPending('pending_marks_sync');
+                        removePendingStudentIds('pending_marks_ids', Object.keys(data));
+                    }
                 }
                 setSyncBadge('on');
             } catch (e) {
@@ -5296,30 +5626,60 @@
                 await syncAfterOnlineAuth();
             }
         }
-        window.addEventListener('online', async () => {
-            if (!fbInitialized) await loadFirebase();
-            if (fbInitialized && fb) {
-                if (!fbReady && fhIsSessionActive()) {
-                    const u = fb.auth && fb.auth.currentUser;
-                    if (u && u.uid === FH_APP_CFG.allowedUid) {
-                        fbReady = true;
-                    } else if (fhSessionPassword) {
-                        try {
-                            const cred = await fb.signInWithEmailAndPassword(fb.auth, FH_APP_CFG.loginEmail, fhSessionPassword);
-                            if (cred && cred.user && cred.user.uid === FH_APP_CFG.allowedUid) {
-                                fbReady = true;
-                                if (FH_APP_CFG.isFre && typeof authenticateRosterMirrors === 'function') {
-                                    authenticateRosterMirrors(fhSessionPassword).catch(() => {});
+        let _fhFlushInFlight = false;
+        function fhHasPendingCloudSync() {
+            try {
+                if (localStorage.getItem('pending_students_sync') === '1') return true;
+                if (localStorage.getItem('pending_attendance_sync') === '1') return true;
+                if (localStorage.getItem('pending_marks_sync') === '1') return true;
+                if (localStorage.getItem(FH_PENDING_MIRROR_KEY) === '1') return true;
+                if (getPendingStudentIds('fh_pending_fre_deletes_v1').length > 0) return true;
+                if (getPendingStudentIds('fh_pending_mirror_deletes_v1').length > 0) return true;
+                const ph = JSON.parse(localStorage.getItem('att_pending_history') || '[]');
+                if (Array.isArray(ph) && ph.length > 0) return true;
+                const pd = JSON.parse(localStorage.getItem('att_pending_hist_del') || '[]');
+                if (Array.isArray(pd) && pd.length > 0) return true;
+            } catch (e) {}
+            return false;
+        }
+        async function fhFlushPendingSyncQueue(forceFullSync = false) {
+            if (_fhFlushInFlight || !navigator.onLine) return;
+            if (!forceFullSync && !fhHasPendingCloudSync()) return;
+            _fhFlushInFlight = true;
+            try {
+                if (!fbInitialized) await loadFirebase();
+                if (fbInitialized && fb) {
+                    if (!fbReady && fhIsSessionActive()) {
+                        const u = fb.auth && fb.auth.currentUser;
+                        if (u && u.uid === FH_APP_CFG.allowedUid) {
+                            fbReady = true;
+                        } else if (fhSessionPassword) {
+                            try {
+                                const cred = await fb.signInWithEmailAndPassword(fb.auth, FH_APP_CFG.loginEmail, fhSessionPassword);
+                                if (cred && cred.user && cred.user.uid === FH_APP_CFG.allowedUid) {
+                                    fbReady = true;
+                                    if (FH_APP_CFG.isFre && typeof authenticateRosterMirrors === 'function') {
+                                        authenticateRosterMirrors(fhSessionPassword).catch(() => {});
+                                    }
                                 }
-                            }
-                        } catch (e) {}
+                            } catch (e) {}
+                        }
+                    }
+                    if (fbReady) {
+                        await syncAfterOnlineAuth();
                     }
                 }
-                if (fbReady) {
-                    await syncAfterOnlineAuth();
-                }
+            } finally {
+                _fhFlushInFlight = false;
             }
+        }
+        window.addEventListener('online', () => { fhFlushPendingSyncQueue(true); });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && navigator.onLine) fhFlushPendingSyncQueue(false);
         });
+        setInterval(() => {
+            if (navigator.onLine && fhHasPendingCloudSync()) fhFlushPendingSyncQueue(false);
+        }, 20000);
 
         // ---- Archive (Move to History) ----
         function onArchiveClick() {
@@ -5626,7 +5986,10 @@
         }
 
         bindGlobalHandlers();
+        bindAuthForm();
         restoreSession();
+        // Start loading Firebase in parallel so login doesn't wait for IndexedDB backup restore.
+        if (navigator.onLine) loadFirebase().catch(() => {});
         restoreLocalBackup().then(async () => {
             try {
                 const lazyRec = await idbGet('__fh_lazy_sync_mode__');
