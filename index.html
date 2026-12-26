@@ -20,7 +20,10 @@
     <style>html.fh-installed #settings-install-card { display: none !important; }</style>
     <script>
       window.__fhDeferredInstallPrompt = null;
-      window.__fhInstalledKey = 'fh_pwa_installed_v1';
+      window.__fhInstallPromptWaiters = [];
+      window.__fhInstalledKey =
+        'fh_pwa_installed_v1:' +
+        (location.pathname || '/').replace(/\/index\.html$/i, '/').toLowerCase();
       window.__fhDisplayModes = [
         '(display-mode: standalone)',
         '(display-mode: fullscreen)',
@@ -72,6 +75,10 @@
         }
         window.__fhSyncInstalledClass();
         if (typeof window.__fhUpdateInstallUI === 'function') window.__fhUpdateInstallUI();
+        while (window.__fhInstallPromptWaiters.length) {
+          var fn = window.__fhInstallPromptWaiters.shift();
+          try { fn(e); } catch (err) {}
+        }
       });
       window.addEventListener('appinstalled', function () {
         window.__fhDeferredInstallPrompt = null;
@@ -2839,26 +2846,158 @@
             } finally { holder.remove(); }
         }
 
+        function sanitizeIdFilenamePart(name, fallback) {
+            const cleaned = String(name || '')
+                .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .replace(/\.+$/, '');
+            return cleaned || String(fallback || 'Student_ID');
+        }
+
+        function canvasToPngBytes(canvas) {
+            return new Promise((resolve, reject) => {
+                const fromDataUrl = () => {
+                    try {
+                        const dataUrl = canvas.toDataURL('image/png');
+                        const b64 = dataUrl.split(',')[1] || '';
+                        const bin = atob(b64);
+                        const out = new Uint8Array(bin.length);
+                        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+                        resolve(out);
+                    } catch (err) { reject(err); }
+                };
+                if (canvas && typeof canvas.toBlob === 'function') {
+                    canvas.toBlob(blob => {
+                        if (!blob) { fromDataUrl(); return; }
+                        blob.arrayBuffer().then(buf => resolve(new Uint8Array(buf)), fromDataUrl);
+                    }, 'image/png');
+                    return;
+                }
+                fromDataUrl();
+            });
+        }
+
+        function fhCrc32(bytes) {
+            let table = fhCrc32._table;
+            if (!table) {
+                table = new Uint32Array(256);
+                for (let n = 0; n < 256; n++) {
+                    let c = n;
+                    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                    table[n] = c >>> 0;
+                }
+                fhCrc32._table = table;
+            }
+            let crc = 0xffffffff;
+            for (let i = 0; i < bytes.length; i++) crc = table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+            return (crc ^ 0xffffffff) >>> 0;
+        }
+
+        function createStoredZipBlob(files) {
+            const encoder = new TextEncoder();
+            const now = new Date();
+            const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((Math.floor(now.getSeconds() / 2)) & 0x1f);
+            const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+            const localParts = [];
+            const centralParts = [];
+            let offset = 0;
+            for (const file of files) {
+                const nameBytes = encoder.encode(file.name);
+                const data = file.data;
+                const crc = fhCrc32(data);
+                const localHeader = new Uint8Array(30 + nameBytes.length);
+                const lv = new DataView(localHeader.buffer);
+                lv.setUint32(0, 0x04034b50, true);
+                lv.setUint16(4, 20, true);
+                lv.setUint16(6, 0x0800, true); // UTF-8 filename
+                lv.setUint16(8, 0, true);      // STORE (PNG already compressed)
+                lv.setUint16(10, dosTime, true);
+                lv.setUint16(12, dosDate, true);
+                lv.setUint32(14, crc, true);
+                lv.setUint32(18, data.length, true);
+                lv.setUint32(22, data.length, true);
+                lv.setUint16(26, nameBytes.length, true);
+                lv.setUint16(28, 0, true);
+                localHeader.set(nameBytes, 30);
+                localParts.push(localHeader, data);
+
+                const centralHeader = new Uint8Array(46 + nameBytes.length);
+                const cv = new DataView(centralHeader.buffer);
+                cv.setUint32(0, 0x02014b50, true);
+                cv.setUint16(4, 20, true);
+                cv.setUint16(6, 20, true);
+                cv.setUint16(8, 0x0800, true); // UTF-8 filename
+                cv.setUint16(10, 0, true);     // STORE
+                cv.setUint16(12, dosTime, true);
+                cv.setUint16(14, dosDate, true);
+                cv.setUint32(16, crc, true);
+                cv.setUint32(20, data.length, true);
+                cv.setUint32(24, data.length, true);
+                cv.setUint16(28, nameBytes.length, true);
+                cv.setUint16(30, 0, true);
+                cv.setUint16(32, 0, true);
+                cv.setUint16(34, 0, true);
+                cv.setUint16(36, 0, true);
+                cv.setUint32(38, 0, true);
+                cv.setUint32(42, offset, true);
+                centralHeader.set(nameBytes, 46);
+                centralParts.push(centralHeader);
+
+                offset += localHeader.length + data.length;
+            }
+            const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+            const endRecord = new Uint8Array(22);
+            const ev = new DataView(endRecord.buffer);
+            ev.setUint32(0, 0x06054b50, true);
+            ev.setUint16(4, 0, true);
+            ev.setUint16(6, 0, true);
+            ev.setUint16(8, files.length, true);
+            ev.setUint16(10, files.length, true);
+            ev.setUint32(12, centralSize, true);
+            ev.setUint32(16, offset, true);
+            ev.setUint16(20, 0, true);
+            return new Blob([...localParts, ...centralParts, endRecord], { type: 'application/zip' });
+        }
+
+        function triggerBlobDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.download = filename;
+            a.href = url;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+
         async function downloadIDCards() {
             const student = students.find(s => s.id === currentStudentId);
             if (!student) return;
             // Freeze the latest PNG settings for this download so both sides use the same values.
             const downloadLayout = JSON.parse(JSON.stringify(ID_LAYOUT));
+            const fullName = `${student.firstName || ''} ${student.lastName || ''}`.trim();
+            const baseName = sanitizeIdFilenamePart(fullName, student.id);
             const btn = document.getElementById('download-id-btn');
             btn.disabled = true;
             try {
                 btn.innerText = 'Generating Front...';
                 const front = await composeIDFace(student, 'front', null, downloadLayout);
-                triggerPngDownload(front, `Student_ID_Front_${student.id}.png`);
-                await new Promise(r => setTimeout(r, 700));
+                const frontBytes = await canvasToPngBytes(front);
                 btn.innerText = 'Generating Back...';
                 // Download QR is generated from the independent download ID_LAYOUT.
                 const qrSvg = await buildQrSvgForLayout(student, downloadLayout);
                 const back = await composeIDFace(student, 'back', qrSvg, downloadLayout);
-                triggerPngDownload(back, `Student_ID_Back_${student.id}.png`);
+                const backBytes = await canvasToPngBytes(back);
+                btn.innerText = 'Creating ZIP...';
+                const zipBlob = createStoredZipBlob([
+                    { name: `${baseName}_Front.png`, data: frontBytes },
+                    { name: `${baseName}_Back.png`, data: backBytes }
+                ]);
+                triggerBlobDownload(zipBlob, `${baseName}.zip`);
             } catch (err) {
                 console.error("Download Error:", err);
-                showModal('Download Error', 'Could not generate the ID images. Please try again.');
+                showModal('Download Error', 'Could not generate the ID ZIP file. Please try again.');
             } finally {
                 btn.innerHTML = `<i class="fa-solid fa-download"></i> Download ID Cards`;
                 btn.disabled = false;
@@ -5520,14 +5659,72 @@
       }
       window.__fhUpdateInstallUI = updateInstallUI;
 
+      function waitForInstallPrompt(timeoutMs) {
+        if (window.__fhDeferredInstallPrompt) {
+          return Promise.resolve(window.__fhDeferredInstallPrompt);
+        }
+        return new Promise((resolve) => {
+          let done = false;
+          const finish = (ev) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            resolve(ev || null);
+          };
+          const timer = setTimeout(() => finish(window.__fhDeferredInstallPrompt), timeoutMs);
+          if (!Array.isArray(window.__fhInstallPromptWaiters)) {
+            window.__fhInstallPromptWaiters = [];
+          }
+          window.__fhInstallPromptWaiters.push(finish);
+        });
+      }
+
+      async function diagnoseInstallFallback() {
+        if (window.self !== window.top) {
+          return 'Open directly in Chrome (not preview) to install';
+        }
+        if (isIOS()) {
+          return 'Safari Share → Add to Home Screen';
+        }
+        try {
+          const manifestLink = document.querySelector('link[rel="manifest"]');
+          if (!manifestLink || !manifestLink.href) {
+            return 'Missing manifest link — upload updated index.html';
+          }
+          const res = await fetch(manifestLink.href, { cache: 'no-store' });
+          if (!res.ok) {
+            return 'Upload manifest.webmanifest (missing on server)';
+          }
+          await res.json();
+        } catch (e) {
+          return 'manifest.webmanifest is invalid or missing';
+        }
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.getRegistration('./');
+            if (!reg) {
+              return 'Upload sw.js and reload to install';
+            }
+          } catch (e) {}
+        }
+        return 'Use Chrome menu (⋮) → Install app';
+      }
+
       window.fhTriggerInstall = async () => {
-        const promptEvent = window.__fhDeferredInstallPrompt;
+        if (isInstalled()) {
+          updateInstallUI();
+          return;
+        }
+        let promptEvent = window.__fhDeferredInstallPrompt;
+        if (!promptEvent && !isIOS() && window.self === window.top) {
+          promptEvent = await waitForInstallPrompt(1500);
+        }
         if (promptEvent) {
           try {
             promptEvent.prompt();
             const choice = await promptEvent.userChoice;
             if (choice && choice.outcome === 'accepted') {
-              try { localStorage.setItem(window.__fhInstalledKey || 'fh_pwa_installed_v1', '1'); } catch (e) {}
+              try { localStorage.setItem(window.__fhInstalledKey, '1'); } catch (e) {}
             }
           } finally {
             window.__fhDeferredInstallPrompt = null;
@@ -5535,14 +5732,7 @@
           }
           return;
         }
-        let msg;
-        if (window.self !== window.top) {
-          msg = 'Open directly in Chrome (not preview) to install';
-        } else if (isIOS()) {
-          msg = 'Safari Share → Add to Home Screen';
-        } else {
-          msg = 'Use Chrome menu (⋮) → Install app';
-        }
+        const msg = await diagnoseInstallFallback();
         if (typeof showToastApp === 'function') {
           showToastApp(msg);
         }
