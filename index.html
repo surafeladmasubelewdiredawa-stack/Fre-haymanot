@@ -4983,7 +4983,7 @@
             if (localStorage.getItem('pending_students_sync') === '1' && ((Array.isArray(students) && students.length > 0) || hasFreDeletes)) await pushStudentsToFirebase();
             if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
             if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
-            if (FH_APP_CFG.isFre && typeof queueRosterMirrorSync === 'function' && (!isLazyMode() || localStorage.getItem(FH_PENDING_MIRROR_KEY) === '1' || hasMirrorDeletes)) {
+            if (FH_APP_CFG.isFre && typeof queueRosterMirrorSync === 'function') {
                 queueRosterMirrorSync();
             }
             if (!isLazyMode()) {
@@ -5183,17 +5183,32 @@
         // are NEVER copied from this app to either project.
         const FH_ROSTER_FIELDS = ['id', 'firstName', 'lastName', 'className', 'sex', 'attendanceGroup', 'startMark'];
         const FH_PENDING_MIRROR_KEY = 'fh_pending_roster_mirror_v1';
+        let fhFreStudentsConfirmed = false;
+        let fhMirrorFirstSnapshotChecked = false;
+        function formatRosterMirrorEntry(s) {
+            const out = {};
+            FH_ROSTER_FIELDS.forEach(key => {
+                if (!s || s[key] === undefined || s[key] === null) return;
+                out[key] = key === 'attendanceGroup' ? normalizeAttendanceGroupLabel(s[key]) : s[key];
+            });
+            return out;
+        }
         function getClass1to8Roster() {
             return (Array.isArray(students) ? students : [])
                 .filter(s => s && s.id && !SAMPLE_STUDENT_IDS.includes(String(s.id)))
+                .map(formatRosterMirrorEntry);
+        }
+        function fhCanonicalRosterSignature(list) {
+            const norm = (Array.isArray(list) ? list : [])
+                .filter(s => s && s.id && !SAMPLE_STUDENT_IDS.includes(String(s.id)))
                 .map(s => {
-                    const out = {};
-                    FH_ROSTER_FIELDS.forEach(key => {
-                        if (s[key] === undefined || s[key] === null) return;
-                        out[key] = key === 'attendanceGroup' ? normalizeAttendanceGroupLabel(s[key]) : s[key];
-                    });
-                    return out;
-                });
+                    const entry = formatRosterMirrorEntry(s);
+                    const sorted = {};
+                    Object.keys(entry).sort().forEach(k => { sorted[k] = entry[k]; });
+                    return sorted;
+                })
+                .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+            return JSON.stringify(norm);
         }
 
         const FH_EDUCATION_CONFIG = {
@@ -5293,13 +5308,49 @@
         }
 
         async function pushRosterToAttendanceApps() {
-            const localRoster = getClass1to8Roster();
-            const pendingDeletes = getPendingStudentIds('fh_pending_mirror_deletes_v1');
-            if (!localRoster.length && !pendingDeletes.length) return;
             if (!navigator.onLine || !fbReady) {
                 try { localStorage.setItem(FH_PENDING_MIRROR_KEY, '1'); } catch (e) {}
                 return;
             }
+            const freDeletes = typeof getPendingStudentIds === 'function' ? getPendingStudentIds('fh_pending_fre_deletes_v1') : [];
+            const pendingDeletes = typeof getPendingStudentIds === 'function' ? getPendingStudentIds('fh_pending_mirror_deletes_v1') : [];
+            const deleteSet = new Set([...freDeletes, ...pendingDeletes].map(String));
+            const localRoster = getClass1to8Roster();
+
+            let payload = null;
+            if (isLazyMode()) {
+                try {
+                    const cloudSnap = await fb.get(fb.studentsRef);
+                    const cloudList = cloudSnap && cloudSnap.exists()
+                        ? (Array.isArray(cloudSnap.val()) ? cloudSnap.val() : Object.values(cloudSnap.val() || {}))
+                        : [];
+                    const byId = new Map();
+                    cloudList.forEach(s => {
+                        if (!s || !s.id || SAMPLE_STUDENT_IDS.includes(String(s.id))) return;
+                        byId.set(String(s.id), formatRosterMirrorEntry(s));
+                    });
+                    // Overlay any full local edits that have not been uploaded yet.
+                    if (localStorage.getItem('pending_students_sync') === '1') {
+                        (Array.isArray(students) ? students : []).forEach(s => {
+                            if (!s || !s.id || s._summaryOnly || SAMPLE_STUDENT_IDS.includes(String(s.id))) return;
+                            byId.set(String(s.id), formatRosterMirrorEntry(s));
+                        });
+                    }
+                    deleteSet.forEach(delId => byId.delete(delId));
+                    payload = Array.from(byId.values());
+                    fhFreStudentsConfirmed = true;
+                } catch (e) {
+                    try { localStorage.setItem(FH_PENDING_MIRROR_KEY, '1'); } catch (err) {}
+                    console.warn('Could not read authoritative Fre roster for mirror sync:', e?.message || e);
+                    return;
+                }
+            } else {
+                // Never overwrite Mezmur/Education before Fre's initial cloud snapshot is confirmed.
+                if (!fhFreStudentsConfirmed && !localRoster.length && !deleteSet.size) return;
+                payload = localRoster.filter(s => !deleteSet.has(String(s.id)));
+            }
+
+            const targetSig = fhCanonicalRosterSignature(payload);
             let allSynced = true;
             await Promise.all(fhRosterMirrors.map(async target => {
                 const api = await initRosterMirror(target);
@@ -5307,18 +5358,15 @@
                 const authed = await ensureMirrorSignedIn(target, api, fhSessionPassword);
                 if (!authed) { allSynced = false; return; }
                 try {
-                    let payload = localRoster;
-                    if (isLazyMode()) {
-                        const existingSnap = await api.get(api.ref(api.db, target.path));
-                        const existingList = existingSnap && existingSnap.exists()
-                            ? (Array.isArray(existingSnap.val()) ? existingSnap.val() : Object.values(existingSnap.val() || {}))
-                            : [];
-                        const byId = new Map(existingList.filter(Boolean).map(x => [String(x.id), x]));
-                        localRoster.forEach(r => byId.set(String(r.id), r));
-                        pendingDeletes.forEach(delId => byId.delete(String(delId)));
-                        payload = Array.from(byId.values());
+                    const targetRef = api.ref(api.db, target.path);
+                    const existingSnap = await api.get(targetRef);
+                    const existingList = existingSnap && existingSnap.exists()
+                        ? (Array.isArray(existingSnap.val()) ? existingSnap.val() : Object.values(existingSnap.val() || {}))
+                        : [];
+                    if (fhCanonicalRosterSignature(existingList) === targetSig) {
+                        return; // Already matches Fre exactly (including empty groups/lists)
                     }
-                    await api.set(api.ref(api.db, target.path), payload.length ? payload : null);
+                    await api.set(targetRef, payload.length ? payload : null);
                 } catch (e) {
                     allSynced = false;
                     console.warn(target.name + ': roster sync skipped:', e?.message || e);
@@ -5327,7 +5375,9 @@
             try {
                 if (allSynced) {
                     localStorage.removeItem(FH_PENDING_MIRROR_KEY);
-                    removePendingStudentIds('fh_pending_mirror_deletes_v1', pendingDeletes);
+                    if (typeof removePendingStudentIds === 'function' && pendingDeletes.length) {
+                        removePendingStudentIds('fh_pending_mirror_deletes_v1', pendingDeletes);
+                    }
                 } else {
                     localStorage.setItem(FH_PENDING_MIRROR_KEY, '1');
                 }
@@ -5357,6 +5407,7 @@
                 }
             } catch (e) { console.warn('IndexedDB save failed:', e); }
             if (!applyingRemote) {
+                fhFreStudentsConfirmed = true;
                 try { markCloudPending('pending_students_sync'); } catch (e) { console.warn('Sync queue save failed:', e); }
             }
             try { pushStudentsToFirebase(); } catch (e) { console.warn('Cloud sync start failed:', e); }
@@ -5408,7 +5459,20 @@
                 const pendingDeletes = getPendingStudentIds('fh_pending_fre_deletes_v1');
                 const snapshot = JSON.stringify(students);
                 await fb.set(fb.studentsRef, students.length ? JSON.parse(snapshot) : null);
-                fhSeedFreStudentIndexAndDetails(students).catch(() => {});
+                if (!students.length) {
+                    await fb.update(fb.ref(fb.db), { studentDetails: null, studentIndexByClass: null });
+                } else {
+                    if (pendingDeletes.length) {
+                        const delUpdates = {};
+                        pendingDeletes.forEach(delId => {
+                            delUpdates['studentDetails/' + delId] = null;
+                            for (let b = 1; b <= 11; b++) delUpdates['studentIndexByClass/' + b + '/' + delId] = null;
+                        });
+                        await fb.update(fb.ref(fb.db), delUpdates);
+                    }
+                    fhSeedFreStudentIndexAndDetails(students).catch(() => {});
+                }
+                fhFreStudentsConfirmed = true;
                 if (pendingDeletes.length) removePendingStudentIds('fh_pending_fre_deletes_v1', pendingDeletes);
                 if (JSON.stringify(students) === snapshot) clearCloudPending('pending_students_sync');
                 setSyncBadge('on');
@@ -5497,13 +5561,15 @@
                 }
                 if (snap.exists()) {
                     let cloud = Array.isArray(snap.val()) ? snap.val() : Object.values(snap.val());
-                    const filtered = cloud.filter(s => !SAMPLE_STUDENT_IDS.includes(String(s.id)));
+                    const filtered = cloud.filter(s => s && !SAMPLE_STUDENT_IDS.includes(String(s.id)));
                     if (filtered.length !== cloud.length) { // cloud contained sample entries -> remove them in cloud too
                         applyingRemote = true;
                         fb.set(fb.studentsRef, JSON.parse(JSON.stringify(filtered))).finally(() => { applyingRemote = false; });
                         cloud = filtered;
                     }
-                    if (JSON.stringify(cloud) !== JSON.stringify(students)) {
+                    fhFreStudentsConfirmed = true;
+                    const changed = JSON.stringify(cloud) !== JSON.stringify(students);
+                    if (changed) {
                         applyingRemote = true;
                         students = cloud;
                         localStorage.setItem('churchStudents', JSON.stringify(students));
@@ -5511,10 +5577,18 @@
                         clearCloudPending('pending_students_sync');
                         applyingRemote = false;
                         refreshVisibleViews();
+                    }
+                    if (changed || !fhMirrorFirstSnapshotChecked) {
+                        fhMirrorFirstSnapshotChecked = true;
                         queueRosterMirrorSync();
                     }
                 } else if (students.length) {
+                    fhFreStudentsConfirmed = true;
                     pushStudentsToFirebase(); // empty cloud -> seed it with local data
+                } else {
+                    fhFreStudentsConfirmed = true;
+                    fhMirrorFirstSnapshotChecked = true;
+                    queueRosterMirrorSync(); // empty Fre -> clear Mezmur & Education mirrors too
                 }
             }, (err) => { console.error('Firebase students error:', err); });
             if (unsubscribeAtt) { try { unsubscribeAtt(); } catch (e) {} }
