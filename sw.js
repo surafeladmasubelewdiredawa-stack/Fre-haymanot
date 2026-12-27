@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fh-pwa-v5';
+const CACHE_NAME = 'fh-pwa-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -130,6 +130,7 @@ self.addEventListener('fetch', (event) => {
         } catch {
           return (
             (await caches.match(req)) ||
+            (await caches.match(req, { ignoreSearch: true })) ||
             (await caches.match('./index.html')) ||
             (await caches.match('./')) ||
             (await caches.match('./Fre.html')) ||
