@@ -22,7 +22,7 @@
       window.__fhDeferredInstallPrompt = null;
       window.__fhInstallPromptWaiters = [];
       window.__fhInstalledKey =
-        'fh_pwa_installed_v1:' +
+        'fh_pwa_installed_v1:fre:' +
         (location.pathname || '/').replace(/\/index\.html$/i, '/').toLowerCase();
       window.__fhDisplayModes = [
         '(display-mode: standalone)',
@@ -6348,6 +6348,7 @@
         if (isIOS()) {
           return 'Safari Share → Add to Home Screen';
         }
+        let manifest = null;
         try {
           const manifestLink = document.querySelector('link[rel="manifest"]');
           if (!manifestLink || !manifestLink.href) {
@@ -6357,14 +6358,37 @@
           if (!res.ok) {
             return 'Upload manifest.webmanifest (missing on server)';
           }
-          await res.json();
+          manifest = await res.json();
+          const mName = String((manifest && manifest.name) || '').toLowerCase();
+          if (mName.includes('mezmur') || mName.includes('education')) {
+            return 'Wrong manifest.webmanifest — upload Fre manifest.webmanifest';
+          }
         } catch (e) {
           return 'manifest.webmanifest is invalid or missing';
         }
+        try {
+          if (manifest && manifest.start_url) {
+            const startRes = await fetch(new URL(manifest.start_url, location.href).href, { cache: 'no-store' });
+            if (!startRes.ok) {
+              return 'Manifest start_url missing — upload updated manifest.webmanifest';
+            }
+          }
+        } catch (e) {}
+        try {
+          const icons = Array.isArray(manifest && manifest.icons) ? manifest.icons : [];
+          for (let i = 0; i < icons.length; i++) {
+            const src = icons[i] && icons[i].src;
+            if (!src) continue;
+            const iconRes = await fetch(new URL(src, location.href).href, { cache: 'no-store' });
+            if (!iconRes.ok) {
+              return 'Missing ' + src.replace(/^\.\//, '') + ' — upload app icons';
+            }
+          }
+        } catch (e) {}
         if ('serviceWorker' in navigator) {
           try {
             const reg = await navigator.serviceWorker.getRegistration('./');
-            if (!reg) {
+            if (!reg || (!reg.active && !reg.installing && !reg.waiting)) {
               return 'Upload sw.js and reload to install';
             }
           } catch (e) {}
