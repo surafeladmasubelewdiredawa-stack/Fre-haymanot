@@ -2051,6 +2051,9 @@
                 markIndex, oldValue, newValue, reason, date: new Date().toISOString()
             });
             localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(log));
+            try { if (typeof idbSet === 'function') idbSet('churchAttendanceChangeLog', log); } catch (e) {}
+            try { if (typeof markCloudPending === 'function') markCloudPending('pending_changelog_sync'); } catch (e) {}
+            try { if (typeof pushChangeLogToFirebase === 'function') pushChangeLogToFirebase(); } catch (e) {}
         }
         function hasCellUpdate(studentId, markIndex, type) {
             const log = getCellChangeLog();
@@ -2129,7 +2132,7 @@
             };
             return modal;
         }
-        function openUpdatedRecords(type) { setTimeout(fhSyncBackHistory, 0);
+        function openUpdatedRecords(type, skipRemoteRefresh = false) { setTimeout(fhSyncBackHistory, 0);
             const activeClassNum = Number(getActiveAttendanceClass() || currentClass || 0);
             const activeClassStudentIds = new Set(classStudentsOf(activeClassNum).map(st => String(st.id)));
             const log = getCellChangeLog();
@@ -2187,7 +2190,15 @@
                     detail.querySelector('#updated-records-back').onclick = () => { detail.classList.add('hidden'); list.classList.remove('hidden'); };
                 };
             });
+            modal.dataset.recordType = type;
             modal.classList.add('active');
+            if (!skipRemoteRefresh && fbReady && navigator.onLine && typeof pullChangeLogFromFirebase === 'function') {
+                pullChangeLogFromFirebase().then(changed => {
+                    if (changed && modal.classList.contains('active') && modal.dataset.recordType === type) {
+                        openUpdatedRecords(type, true);
+                    }
+                }).catch(() => {});
+            }
         }
         function escapeHTML(value) {
             return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -3563,6 +3574,9 @@
             const duration = Number(seconds) === 7200 ? 7200 : 3600;
             classScanDurations[String(currentClass)] = duration;
             try { localStorage.setItem('churchAttClassDurations', JSON.stringify(classScanDurations)); } catch(e) {}
+            try { if (typeof idbSet === 'function') idbSet('churchAttClassDurations', classScanDurations); } catch (e) {}
+            try { if (typeof markCloudPending === 'function') markCloudPending('pending_durations_sync'); } catch (e) {}
+            try { if (typeof pushDurationsToFirebase === 'function') pushDurationsToFirebase(); } catch (e) {}
             const active = scanSessions[currentClass];
             if (active) {
                 if (active.timer) clearInterval(active.timer);
@@ -3646,7 +3660,12 @@
                 if (Object.keys(out).length) localStorage.setItem('churchAttSessions', JSON.stringify(out));
                 else localStorage.removeItem('churchAttSessions');
             } catch (e) {}
+            try { if (typeof idbSet === 'function') idbSet('churchAttSessions', Object.keys(out).length ? out : null); } catch (e) {}
             try { localStorage.removeItem('churchAttSession'); } catch (e) {} // old single-session key
+            if (!applyingRemote) {
+                try { if (typeof markCloudPending === 'function') markCloudPending('pending_sessions_sync'); } catch (e) {}
+                try { if (typeof queueSessionsSync === 'function') queueSessionsSync(); } catch (e) {}
+            }
         }
         function loadSavedSession() { try { return JSON.parse(localStorage.getItem('churchAttSessions') || 'null') || {}; } catch (e) { return {}; } }
 
@@ -3872,7 +3891,7 @@
 
         const FH_ALLOWED_UID = "7HKFe2E6JGgIaBcoJlqP76fG2Rx2";
         const FH_LOGIN_EMAIL = "FreHaymanot@gmail.com";
-        let fb = null, fbReady = false, unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, unsubscribeMarks = null, applyingRemote = false;
+        let fb = null, fbReady = false, unsubscribeHistory = null, unsubscribeStudents = null, unsubscribeAtt = null, unsubscribeMarks = null, unsubscribeChangeLog = null, unsubscribeDurations = null, unsubscribeSessions = null, applyingRemote = false;
 
         // ============================================================
         //   UNIVERSAL BACK NAVIGATION, SETTINGS, LOCAL CLEAR CACHE,
@@ -4134,7 +4153,10 @@
                         historyRef: fdb.ref(db, root + 'history'),
                         studentsRef: fdb.ref(db, root + 'students'),
                         attRef: fdb.ref(db, root + 'attendance'),
-                        markRef: fdb.ref(db, root + 'marks')
+                        markRef: fdb.ref(db, root + 'marks'),
+                        changeLogRef: fdb.ref(db, root + 'changeLog'),
+                        durationsRef: fdb.ref(db, root + 'classDurations'),
+                        sessionsRef: fdb.ref(db, root + 'scanSessions')
                     };
                     fbInitialized = true;
                     // Load optional Analytics in the background so it never delays login.
@@ -4398,13 +4420,16 @@
         }
 
         function unsubscribeAllCloudListeners() {
-            [unsubscribeHistory, unsubscribeStudents, unsubscribeAtt, unsubscribeMarks].forEach(unsub => {
+            [unsubscribeHistory, unsubscribeStudents, unsubscribeAtt, unsubscribeMarks, unsubscribeChangeLog, unsubscribeDurations, unsubscribeSessions].forEach(unsub => {
                 if (typeof unsub === 'function') { try { unsub(); } catch (e) {} }
             });
             unsubscribeHistory = null;
             unsubscribeStudents = null;
             unsubscribeAtt = null;
             unsubscribeMarks = null;
+            unsubscribeChangeLog = null;
+            unsubscribeDurations = null;
+            unsubscribeSessions = null;
         }
 
         async function logoutApp() {
@@ -4767,6 +4792,9 @@
             const btn = document.getElementById('settings-clear-confirm-btn');
             if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
             try {
+                if (fbReady && navigator.onLine && typeof fhFlushPendingSyncQueue === 'function') {
+                    await fhSoftTimeout(fhFlushPendingSyncQueue(false), 3000);
+                }
                 try { unsubscribeAllCloudListeners(); } catch (e) {}
                 if (typeof fhRosterMirrorTimer !== 'undefined' && fhRosterMirrorTimer) {
                     clearTimeout(fhRosterMirrorTimer);
@@ -4781,7 +4809,7 @@
                     }
                 } catch (e) { console.warn('CacheStorage clear skipped:', e); }
 
-                // 2. Sweep ALL APK/browser localStorage data keys (keep only login/session auth)
+                // 2. Sweep ONLY Fre's localStorage data keys (keep auth, other apps, and PWA install state)
                 try {
                     const allKeys = [];
                     for (let i = 0; i < window.localStorage.length; i++) {
@@ -4789,7 +4817,10 @@
                         if (k) allKeys.push(k);
                     }
                     allKeys.forEach(k => {
-                        if (k.startsWith('fh_offline_auth_v1_') ||
+                        if (k.startsWith('fh_mezmur_') ||
+                            k.startsWith('fh_education_') ||
+                            k.startsWith('fh_pwa_installed_v1:') ||
+                            k.startsWith('fh_offline_auth_v1_') ||
                             k.startsWith('fh_session_active_v1_') ||
                             k.startsWith('firebase:authUser') ||
                             k.startsWith('firebase:redirectUser') ||
@@ -5401,6 +5432,10 @@
             if (localStorage.getItem('pending_students_sync') === '1' && ((Array.isArray(students) && students.length > 0) || hasFreDeletes)) await pushStudentsToFirebase();
             if (localStorage.getItem('pending_attendance_sync') === '1') await pushAttendanceToFirebase();
             if (localStorage.getItem('pending_marks_sync') === '1') await pushMarksToFirebase();
+            if (localStorage.getItem('pending_changelog_sync') === '1' && typeof pushChangeLogToFirebase === 'function') await pushChangeLogToFirebase();
+            if (localStorage.getItem('pending_durations_sync') === '1' && typeof pushDurationsToFirebase === 'function') await pushDurationsToFirebase();
+            if (localStorage.getItem('pending_sessions_sync') === '1' && typeof pushSessionsToFirebase === 'function') await pushSessionsToFirebase();
+            if (typeof pullExtraCloudData === 'function') await pullExtraCloudData();
             if (FH_APP_CFG.isFre && typeof queueRosterMirrorSync === 'function') {
                 queueRosterMirrorSync();
             }
@@ -5553,7 +5588,23 @@
                     localStorage.setItem('churchAttHistory', JSON.stringify(h));
                     restored = true;
                 }
-                for (const pendingKey of ['pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync', 'fh_pending_roster_mirror_v1']) {
+                const cl = await idbGet('churchAttendanceChangeLog');
+                if (cl && typeof cl === 'object' && Object.keys(cl).length && Object.keys(getCellChangeLog()).length === 0) {
+                    localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(cl));
+                    restored = true;
+                }
+                const dr = await idbGet('churchAttClassDurations');
+                if (dr && typeof dr === 'object' && Object.keys(dr).length && Object.keys(classScanDurations || {}).length === 0) {
+                    classScanDurations = dr;
+                    localStorage.setItem('churchAttClassDurations', JSON.stringify(dr));
+                    restored = true;
+                }
+                const ss = await idbGet('churchAttSessions');
+                if (ss && typeof ss === 'object' && Object.keys(ss).length && Object.keys(loadSavedSession() || {}).length === 0) {
+                    localStorage.setItem('churchAttSessions', JSON.stringify(ss));
+                    restored = true;
+                }
+                for (const pendingKey of ['pending_students_sync', 'pending_attendance_sync', 'pending_marks_sync', 'pending_changelog_sync', 'pending_durations_sync', 'pending_sessions_sync', 'fh_pending_roster_mirror_v1']) {
                     const pendingValue = await idbGet(pendingKey);
                     if (pendingValue === '1' && localStorage.getItem(pendingKey) !== '1') localStorage.setItem(pendingKey, '1');
                 }
@@ -5566,7 +5617,7 @@
                 if (restored) {
                     refreshVisibleViews();
                     autoOpenFirstStudentID();
-                    if (!isLazyMode()) setTimeout(() => { pushStudentsToFirebase(); pushAttendanceToFirebase(); pushMarksToFirebase(); queueRosterMirrorSync(); }, 3000); // restore this app's cloud and roster-only mirrors
+                    if (!isLazyMode()) setTimeout(() => { pushStudentsToFirebase(); pushAttendanceToFirebase(); pushMarksToFirebase(); pushChangeLogToFirebase(); pushDurationsToFirebase(); pushSessionsToFirebase(); queueRosterMirrorSync(); }, 3000); // restore this app's cloud and roster-only mirrors
                 }
             } catch (e) { console.warn('Restore from database backup failed:', e); }
         }
@@ -6072,6 +6123,241 @@
                     if (Object.keys(data).length) pushMarksToFirebase();
                 }
             }, (err) => { console.error('Firebase marks error:', err); });
+            if (unsubscribeChangeLog) { try { unsubscribeChangeLog(); } catch (e) {} }
+            unsubscribeChangeLog = fb.onValue(fb.changeLogRef, (snap) => {
+                if (localStorage.getItem('pending_changelog_sync') === '1') {
+                    pushChangeLogToFirebase();
+                    return;
+                }
+                if (snap.exists()) {
+                    const cloud = snap.val() || {};
+                    const merged = fhMergeChangeLogs(cloud, getCellChangeLog());
+                    if (JSON.stringify(merged) !== JSON.stringify(cloud)) {
+                        pushChangeLogToFirebase();
+                    }
+                    if (JSON.stringify(merged) !== JSON.stringify(getCellChangeLog())) {
+                        applyingRemote = true;
+                        localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(merged));
+                        if (typeof idbSet === 'function') idbSet('churchAttendanceChangeLog', merged);
+                        applyingRemote = false;
+                        refreshVisibleViews();
+                        const updModal = document.getElementById('updated-records-modal');
+                        if (updModal && updModal.classList.contains('active') && updModal.dataset.recordType) {
+                            openUpdatedRecords(updModal.dataset.recordType, true);
+                        }
+                    }
+                } else if (Object.keys(getCellChangeLog()).length) {
+                    pushChangeLogToFirebase();
+                }
+            }, (err) => { console.error('Firebase changeLog error:', err); });
+            if (unsubscribeDurations) { try { unsubscribeDurations(); } catch (e) {} }
+            unsubscribeDurations = fb.onValue(fb.durationsRef, (snap) => {
+                if (localStorage.getItem('pending_durations_sync') === '1') {
+                    pushDurationsToFirebase();
+                    return;
+                }
+                if (snap.exists()) {
+                    const cloud = snap.val() || {};
+                    if (JSON.stringify(cloud) !== JSON.stringify(classScanDurations || {})) {
+                        applyingRemote = true;
+                        classScanDurations = Object.assign({}, cloud);
+                        localStorage.setItem('churchAttClassDurations', JSON.stringify(classScanDurations));
+                        if (typeof idbSet === 'function') idbSet('churchAttClassDurations', classScanDurations);
+                        applyingRemote = false;
+                    }
+                } else if (Object.keys(classScanDurations || {}).length) {
+                    pushDurationsToFirebase();
+                }
+            }, (err) => { console.error('Firebase classDurations error:', err); });
+            if (unsubscribeSessions) { try { unsubscribeSessions(); } catch (e) {} }
+            unsubscribeSessions = fb.onValue(fb.sessionsRef, (snap) => {
+                if (localStorage.getItem('pending_sessions_sync') === '1') {
+                    pushSessionsToFirebase();
+                    return;
+                }
+                const cloud = snap.exists() ? (snap.val() || {}) : {};
+                fhApplyRemoteSessions(cloud);
+            }, (err) => { console.error('Firebase scanSessions error:', err); });
+        }
+
+        function fhSanitizeFbKey(key) {
+            return String(key || '').replace(/[.#$\[\]\/]/g, '_');
+        }
+        function fhMergeChangeLogs(baseLog, extraLog) {
+            const out = {};
+            const addEntry = (rawKey, item) => {
+                if (!item || typeof item !== 'object') return;
+                const key = fhSanitizeFbKey(rawKey);
+                if (!out[key]) out[key] = [];
+                const sig = `${item.type || ''}|${Number(item.classNum || 0)}|${item.studentId || ''}|${item.markIndex ?? ''}|${item.newValue ?? ''}|${item.reason || ''}|${item.date || ''}`;
+                if (!out[key].some(x => `${x.type || ''}|${Number(x.classNum || 0)}|${x.studentId || ''}|${x.markIndex ?? ''}|${x.newValue ?? ''}|${x.reason || ''}|${x.date || ''}` === sig)) {
+                    out[key].push(item);
+                }
+            };
+            [baseLog, extraLog].forEach(src => {
+                if (!src || typeof src !== 'object') return;
+                Object.entries(src).forEach(([k, val]) => {
+                    const arr = Array.isArray(val) ? val : (val && typeof val === 'object' ? Object.values(val) : []);
+                    arr.forEach(item => addEntry(k, item));
+                });
+            });
+            Object.keys(out).forEach(k => {
+                out[k].sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            });
+            return out;
+        }
+        function fhSerializeSessionsLocal() {
+            const out = {};
+            Object.keys(scanSessions || {}).forEach(cn => {
+                const s = scanSessions[cn];
+                if (!s) return;
+                out[String(cn)] = {
+                    classNum: s.classNum,
+                    mark: s.mark,
+                    end: s.end || null,
+                    startedAt: s.startedAt || null,
+                    duration: s.duration || getClassDuration(s.classNum),
+                    scanned: s.scanned instanceof Set ? Array.from(s.scanned) : (Array.isArray(s.scanned) ? s.scanned : Object.keys(s.scanned || {}))
+                };
+            });
+            return out;
+        }
+        function fhApplyRemoteSessions(cloud) {
+            const clean = (cloud && typeof cloud === 'object') ? cloud : {};
+            const cur = loadSavedSession() || {};
+            if (JSON.stringify(clean) === JSON.stringify(cur)) return false;
+            applyingRemote = true;
+            try {
+                if (Object.keys(clean).length) localStorage.setItem('churchAttSessions', JSON.stringify(clean));
+                else localStorage.removeItem('churchAttSessions');
+                if (typeof idbSet === 'function') idbSet('churchAttSessions', Object.keys(clean).length ? clean : null);
+                Object.keys(scanSessions || {}).forEach(cn => {
+                    if (!clean[cn]) {
+                        if (scanSessions[cn] && scanSessions[cn].timer) clearInterval(scanSessions[cn].timer);
+                        delete scanSessions[cn];
+                    }
+                });
+                if (typeof restoreSession === 'function') restoreSession();
+                if (typeof updateScanBtnUI === 'function') updateScanBtnUI();
+            } catch (e) {}
+            finally { applyingRemote = false; }
+            return true;
+        }
+        let _fhSessionPushTimer = null;
+        function queueSessionsSync() {
+            clearTimeout(_fhSessionPushTimer);
+            _fhSessionPushTimer = setTimeout(() => { pushSessionsToFirebase(); }, 400);
+        }
+        async function pushChangeLogToFirebase() {
+            if (!fbReady || !navigator.onLine || applyingRemote || !fb || !fb.changeLogRef) return;
+            setSyncBadge('syncing');
+            try {
+                const localSnap = JSON.stringify(getCellChangeLog());
+                const snap = await fb.get(fb.changeLogRef);
+                const cloud = snap && snap.exists() ? (snap.val() || {}) : {};
+                const merged = fhMergeChangeLogs(cloud, JSON.parse(localSnap));
+                await fb.set(fb.changeLogRef, Object.keys(merged).length ? merged : null);
+                applyingRemote = true;
+                localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(merged));
+                if (typeof idbSet === 'function') idbSet('churchAttendanceChangeLog', merged);
+                applyingRemote = false;
+                if (JSON.stringify(getCellChangeLog()) === JSON.stringify(merged)) {
+                    clearCloudPending('pending_changelog_sync');
+                }
+                setSyncBadge('on');
+            } catch (e) {
+                markCloudPending('pending_changelog_sync');
+                console.warn('ChangeLog sync failed; will retry when online:', e);
+                setSyncBadge('off');
+            }
+        }
+        async function pullChangeLogFromFirebase() {
+            if (!fbReady || !navigator.onLine || !fb || !fb.changeLogRef) return false;
+            try {
+                const snap = await fb.get(fb.changeLogRef);
+                const cloud = (snap && snap.exists()) ? (snap.val() || {}) : {};
+                const local = getCellChangeLog();
+                const merged = fhMergeChangeLogs(cloud, local);
+                const changed = JSON.stringify(merged) !== JSON.stringify(local);
+                const cloudMissing = JSON.stringify(merged) !== JSON.stringify(cloud);
+                if (changed) {
+                    applyingRemote = true;
+                    localStorage.setItem('churchAttendanceChangeLog', JSON.stringify(merged));
+                    if (typeof idbSet === 'function') idbSet('churchAttendanceChangeLog', merged);
+                    applyingRemote = false;
+                }
+                if (cloudMissing && Object.keys(merged).length) {
+                    await fb.set(fb.changeLogRef, merged);
+                }
+                return changed;
+            } catch (e) { return false; }
+        }
+        async function pushDurationsToFirebase() {
+            if (!fbReady || !navigator.onLine || applyingRemote || !fb || !fb.durationsRef) return;
+            setSyncBadge('syncing');
+            try {
+                const snapshot = JSON.stringify(classScanDurations || {});
+                const parsed = JSON.parse(snapshot);
+                await fb.set(fb.durationsRef, Object.keys(parsed).length ? parsed : null);
+                if (JSON.stringify(classScanDurations || {}) === snapshot) clearCloudPending('pending_durations_sync');
+                setSyncBadge('on');
+            } catch (e) {
+                markCloudPending('pending_durations_sync');
+                console.warn('Class durations sync failed; will retry when online:', e);
+                setSyncBadge('off');
+            }
+        }
+        async function pushSessionsToFirebase() {
+            if (!fbReady || !navigator.onLine || applyingRemote || !fb || !fb.sessionsRef) return;
+            setSyncBadge('syncing');
+            try {
+                const out = fhSerializeSessionsLocal();
+                const snapshot = JSON.stringify(out);
+                await fb.set(fb.sessionsRef, Object.keys(out).length ? JSON.parse(snapshot) : null);
+                if (JSON.stringify(fhSerializeSessionsLocal()) === snapshot) clearCloudPending('pending_sessions_sync');
+                setSyncBadge('on');
+            } catch (e) {
+                markCloudPending('pending_sessions_sync');
+                console.warn('Scan sessions sync failed; will retry when online:', e);
+                setSyncBadge('off');
+            }
+        }
+        async function pullExtraCloudData() {
+            if (!fbReady || !navigator.onLine || !fb) return;
+            try {
+                if (localStorage.getItem('pending_changelog_sync') !== '1') {
+                    const changed = await pullChangeLogFromFirebase();
+                    if (changed) {
+                        refreshVisibleViews();
+                        const updModal = document.getElementById('updated-records-modal');
+                        if (updModal && updModal.classList.contains('active') && updModal.dataset.recordType) {
+                            openUpdatedRecords(updModal.dataset.recordType, true);
+                        }
+                    }
+                }
+                if (localStorage.getItem('pending_durations_sync') !== '1' && fb.durationsRef) {
+                    const ds = await fb.get(fb.durationsRef);
+                    if (ds && ds.exists()) {
+                        const cloud = ds.val() || {};
+                        if (JSON.stringify(cloud) !== JSON.stringify(classScanDurations || {})) {
+                            applyingRemote = true;
+                            classScanDurations = Object.assign({}, cloud);
+                            localStorage.setItem('churchAttClassDurations', JSON.stringify(classScanDurations));
+                            if (typeof idbSet === 'function') idbSet('churchAttClassDurations', classScanDurations);
+                            applyingRemote = false;
+                        }
+                    } else if (Object.keys(classScanDurations || {}).length) {
+                        await pushDurationsToFirebase();
+                    }
+                }
+                if (localStorage.getItem('pending_sessions_sync') !== '1' && fb.sessionsRef) {
+                    const ss = await fb.get(fb.sessionsRef);
+                    if (ss && ss.exists()) fhApplyRemoteSessions(ss.val() || {});
+                    else if (Object.keys(fhSerializeSessionsLocal()).length) await pushSessionsToFirebase();
+                }
+            } catch (e) {
+                console.warn('Extra cloud data pull skipped:', e);
+            }
         }
 
         function loadHistoryFromFirebase() {
@@ -6143,6 +6429,9 @@
                 if (localStorage.getItem('pending_students_sync') === '1') return true;
                 if (localStorage.getItem('pending_attendance_sync') === '1') return true;
                 if (localStorage.getItem('pending_marks_sync') === '1') return true;
+                if (localStorage.getItem('pending_changelog_sync') === '1') return true;
+                if (localStorage.getItem('pending_durations_sync') === '1') return true;
+                if (localStorage.getItem('pending_sessions_sync') === '1') return true;
                 if (localStorage.getItem(FH_PENDING_MIRROR_KEY) === '1') return true;
                 if (localStorage.getItem('att_pending_hist_clear') === '1') return true;
                 if (getPendingStudentIds('fh_pending_fre_deletes_v1').length > 0) return true;
